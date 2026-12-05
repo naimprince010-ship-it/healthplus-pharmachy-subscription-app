@@ -6,13 +6,13 @@ export async function requireAdmin() {
   
   if (!session || session.user.role !== 'ADMIN') {
     return {
-      authorized: false,
+      authorized: false as const,
       response: NextResponse.json({ error: 'Unauthorized' }, { status: 403 }),
     }
   }
   
   return {
-    authorized: true,
+    authorized: true as const,
     session,
   }
 }
