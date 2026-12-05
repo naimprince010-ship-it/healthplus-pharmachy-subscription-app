@@ -20,17 +20,17 @@ export async function POST() {
   if (session?.user.role !== 'ADMIN') return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
 
   try {
-    const [supplier, local, categories, mappings] = await Promise.all([
-      readCatalog(),
-      prisma.product.findMany({ select: {
-        id: true, slug: true, type: true, supplierSku: true, supplierProductId: true,
-        categoryId: true, isActive: true, deletedAt: true,
-      } }),
-      prisma.category.findMany({
-        where: { isActive: true, isMedicineCategory: false }, select: { id: true, name: true },
-      }),
-      prisma.azanCategoryMapping.findMany({ where: { isActive: true }, select: { sourceCategoryKey: true, localCategoryId: true } }),
-    ])
+    const supplier = await readCatalog()
+    const local = await prisma.product.findMany({ select: {
+      id: true, slug: true, type: true, supplierSku: true, supplierProductId: true,
+      categoryId: true, isActive: true, deletedAt: true,
+    } })
+    const categories = await prisma.category.findMany({
+      where: { isActive: true, isMedicineCategory: false }, select: { id: true, name: true },
+    })
+    const mappings = await prisma.azanCategoryMapping.findMany({
+      where: { isActive: true }, select: { sourceCategoryKey: true, localCategoryId: true },
+    })
 
     const categoryIds = new Set(categories.map(category => category.id))
     const fallback = categories.find(category => category.name === getAzanResellerCategoryName())
