@@ -42,6 +42,6 @@ describe('delivery charge authority', () => {
     )
     expect(addresses).toContain('if (!zone?.isActive)')
     expect(orders).toContain('address.hiddenFromCheckout || !address.zone.isActive')
-    expect(orders).toContain('if (!zone?.isActive)')
+    expect(orders).toContain('hasFullDeliveryAddress(address)')
   })
 })

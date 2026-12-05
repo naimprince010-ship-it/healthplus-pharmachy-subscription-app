@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
+import { isDeliveryAddressPart } from '@/lib/delivery-address'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 
@@ -10,9 +11,9 @@ const patchBody = z
   .object({
     fullName: z.string().min(1).max(120).optional(),
     phone: z.string().min(8).max(20).optional(),
-    addressLine1: z.string().min(1).max(500).optional(),
+    addressLine1: z.string().min(1).max(500).refine(isDeliveryAddressPart, 'Enter a complete delivery address').optional(),
     addressLine2: z.string().max(500).optional().nullable(),
-    city: z.string().min(1).max(120).optional(),
+    city: z.string().min(1).max(120).refine(isDeliveryAddressPart, 'Enter a city').optional(),
     zoneId: z.string().min(1).optional(),
     isDefault: z.boolean().optional(),
   })

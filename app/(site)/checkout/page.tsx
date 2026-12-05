@@ -1,5 +1,6 @@
 "use client";
 
+import { hasFullDeliveryAddress, isDeliveryAddressPart } from '@/lib/delivery-address'
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -291,9 +292,8 @@ export default function CheckoutPage() {
   const handleSaveAddress = async () => {
     if (
       !addressForm.fullName.trim() ||
-      !addressForm.addressLine1.trim() ||
-      !addressForm.phone.trim() ||
-      !addressForm.city.trim()
+      !hasFullDeliveryAddress(addressForm) ||
+      !addressForm.phone.trim()
     ) {
       setError("ঠিকানা সেভ করতে নাম, ঠিকানা, শহর ও ফোন পূরণ করুন");
       return;
@@ -384,8 +384,8 @@ export default function CheckoutPage() {
     setAddressForm({
       fullName: addr.fullName,
       phone: addr.phone,
-      addressLine1: addr.addressLine1,
-      city: addr.city,
+      addressLine1: isDeliveryAddressPart(addr.addressLine1) ? addr.addressLine1 : "",
+      city: isDeliveryAddressPart(addr.city) ? addr.city : "",
     });
     setSelectedZone(addr.zoneId);
     setShowAddAddress(true);
@@ -439,17 +439,9 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (addresses.length > 0) {
-      if (
-        !selectedSavedAddressId ||
-        !addresses.some((a) => a.id === selectedSavedAddressId)
-      ) {
-        setError("একটি ডেলিভারি ঠিকানা নির্বাচন করুন");
-        setIsLoading(false);
-        return;
-      }
-    } else if (!selectedZone) {
-      setError("অনুগ্রহ করে ডেলিভারি জোন নির্বাচন করুন");
+    const address = addresses.find((item) => item.id === selectedSavedAddressId);
+    if (!address || !hasFullDeliveryAddress(address)) {
+      setError("অর্ডার করতে পূর্ণ ডেলিভারি ঠিকানা যোগ করুন বা সেভ করা ঠিকানা সম্পাদনা করুন");
       setIsLoading(false);
       return;
     }
@@ -463,9 +455,7 @@ export default function CheckoutPage() {
           "Idempotency-Key": checkoutRequestId.current,
         },
         body: JSON.stringify({
-          ...(addresses.length > 0 && selectedSavedAddressId
-            ? { addressId: selectedSavedAddressId }
-            : { zoneId: selectedZone }),
+          addressId: address.id,
           items: mapCartItemsForApi(),
           paymentMethod,
           notes,
@@ -675,8 +665,9 @@ export default function CheckoutPage() {
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-gray-900">{addr.fullName}</p>
                     <p className="text-gray-800 text-sm mt-0.5">
-                      {addr.addressLine1}
-                      {addr.addressLine2 ? `, ${addr.addressLine2}` : ""}
+                      {hasFullDeliveryAddress(addr)
+                        ? [addr.addressLine1, addr.addressLine2].filter(Boolean).join(", ")
+                        : "ঠিকানাটি অসম্পূর্ণ। অর্ডারের আগে সম্পাদনা করুন।"}
                     </p>
                     <p className="text-sm text-gray-500 mt-1">
                       {addr.phone} · {addr.zone.name}
