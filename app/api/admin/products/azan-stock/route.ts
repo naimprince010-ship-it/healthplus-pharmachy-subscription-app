@@ -6,7 +6,7 @@ import { invalidateSearchIndex } from '@/lib/search-index'
 
 export const maxDuration = 120
 
-type SupplierRow = { id?: number; sku?: string; stock?: number; pictures?: unknown }
+type SupplierRow = { id?: number; sku?: string; stock?: number; name?: string; pictures?: unknown }
 type CatalogPage = { data?: SupplierRow[]; meta?: { total: number; last_page: number } }
 
 async function readCatalog() {
@@ -67,6 +67,14 @@ export async function PATCH() {
   return reconcile('images')
 }
 
+export async function PUT() {
+  return reconcile('resolve')
+}
+
+function comparableName(name: string) {
+  return name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+}
+
 function getCatalogImage(pictures: unknown): string | undefined {
   if (!Array.isArray(pictures)) return
   return pictures.find((picture): picture is string => {
@@ -80,7 +88,7 @@ function getCatalogImage(pictures: unknown): string | undefined {
   })
 }
 
-async function reconcile(mode: 'report' | 'stock' | 'images') {
+async function reconcile(mode: 'report' | 'stock' | 'images' | 'resolve') {
   const session = await auth()
   if (session?.user.role !== 'ADMIN') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
@@ -103,6 +111,23 @@ async function reconcile(mode: 'report' | 'stock' | 'images') {
     const imageUpdates: { id: string; image: string; previous: string | null }[] = []
     let missingImages = 0
     const unmatched = []
+    const resolutions: {
+      id: string
+      previousId: number | null
+      previousSku: string | null
+      productId: number | null
+      sku: string | null
+      stock: number | null
+      image: string | null
+    }[] = []
+    const localSkuCounts = new Map<string, number>()
+    if (mode === 'resolve') {
+      for (const product of products) {
+        const sku = product.supplierSku?.trim() || product.slug.match(/-([0-9]{8,14})$/)?.[1]
+        if (sku) localSkuCounts.set(sku, (localSkuCounts.get(sku) ?? 0) + 1)
+      }
+    }
+
     for (const product of products) {
       const sku = product.supplierSku?.trim()
       const item = product.supplierProductId != null ? byId.get(product.supplierProductId) : bySku.get(sku ?? '')
@@ -126,6 +151,23 @@ async function reconcile(mode: 'report' | 'stock' | 'images') {
             ? 'Supplier stock invalid'
             : null
       if (reason || item?.stock == null) {
+        if (mode === 'resolve') {
+          const candidateSku = sku || product.slug.match(/-([0-9]{8,14})$/)?.[1]
+          const candidate = candidateSku ? bySku.get(candidateSku) : undefined
+          const name = comparableName(product.name)
+          const image = getCatalogImage(candidate?.pictures)
+          const verified = candidateSku && localSkuCounts.get(candidateSku) === 1 && candidate?.id &&
+            candidate.name && name && name === comparableName(candidate.name) && candidate.stock != null &&
+            Number.isInteger(candidate.stock) && candidate.stock >= 0 && image
+            ? { productId: candidate.id, sku: candidateSku, stock: candidate.stock, image }
+            : { productId: null, sku: null, stock: null, image: null }
+          resolutions.push({
+            id: product.id,
+            previousId: product.supplierProductId,
+            previousSku: product.supplierSku,
+            ...verified,
+          })
+        }
         unmatched.push({ name: product.name, slug: product.slug, sku, supplierProductId: product.supplierProductId, stock: product.stockQuantity, reason })
         continue
       }
@@ -150,6 +192,31 @@ async function reconcile(mode: 'report' | 'stock' | 'images') {
       return NextResponse.json({ checked: products.length, unmatched: missingImages, updated })
     }
 
+    if (mode === 'resolve') {
+      const changed = await prisma.$queryRaw<{ isActive: boolean }[]>`
+        UPDATE "Product" AS product
+        SET "supplierProductId" = COALESCE(match."productId", product."supplierProductId"),
+            "supplierSku" = COALESCE(match.sku, product."supplierSku"),
+            "stockQuantity" = CASE WHEN match.stock IS NULL THEN product."stockQuantity" ELSE LEAST(product."stockQuantity", match.stock) END,
+            "inStock" = CASE WHEN match.stock = 0 THEN false ELSE product."inStock" END,
+            "imageUrl" = COALESCE(match.image, product."imageUrl"),
+            "isActive" = match."productId" IS NOT NULL,
+            "updatedAt" = CURRENT_TIMESTAMP
+        FROM jsonb_to_recordset(${JSON.stringify(resolutions)}::jsonb)
+          AS match(id text, "previousId" integer, "previousSku" text, "productId" integer, sku text, stock integer, image text)
+        WHERE product.id = match.id
+          AND product."deletedAt" IS NULL
+          AND product."isActive"
+          AND product."supplierProductId" IS NOT DISTINCT FROM match."previousId"
+          AND product."supplierSku" IS NOT DISTINCT FROM match."previousSku"
+        RETURNING product."isActive"
+      `
+      invalidateSearchIndex()
+      revalidatePath('/', 'layout')
+      const repaired = changed.filter(product => product.isActive).length
+      return NextResponse.json({ reviewed: resolutions.length, repaired, unpublished: changed.length - repaired })
+    }
+
     if (mode === 'report') return NextResponse.json({ checked: products.length, unmatched })
 
     const changed = await prisma.$queryRaw<{ stockQuantity: number }[]>`
@@ -171,7 +238,7 @@ async function reconcile(mode: 'report' | 'stock' | 'images') {
     revalidatePath('/', 'layout')
     return NextResponse.json({ checked: products.length, unmatched: unmatched.length, updated, outOfStock })
   } catch (error) {
-    const operation = mode === 'images' ? 'Azan image refresh' : 'Azan stock reconciliation'
+    const operation = mode === 'resolve' ? 'Azan listing repair' : mode === 'images' ? 'Azan image refresh' : 'Azan stock reconciliation'
     const message = error instanceof Error ? error.message : `${operation} failed`
     console.error(operation + ' failed:', message)
     return NextResponse.json({ error: message }, { status: 500 })
