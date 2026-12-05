@@ -1,6 +1,7 @@
 import { Prisma, ProductInteractionKind } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { GROCERY_CATEGORY_SLUG, isGroceryShopEnabled, isMedicineShopEnabled } from '@/lib/site-features'
+import { prismaWhereAzanCatalogProducts } from '@/lib/integrations/azan-catalog'
 
 export type CartSuggestionProduct = {
   id: string
@@ -19,12 +20,13 @@ const MAX_HISTORY_ANCHORS = 24
 const MAX_INTERACTION_ANCHORS = 24
 const INTERACTION_LOG_SCAN = 320
 
-function buildCatalogWhere(extra: Record<string, unknown> = {}): Record<string, unknown> {
-  const w: Record<string, unknown> = {
-    deletedAt: null,
+export function cartSuggestionProductWhere(): Prisma.ProductWhereInput {
+  const azanCatalog = prismaWhereAzanCatalogProducts()
+  const w: Prisma.ProductWhereInput = {
+    ...azanCatalog,
+    OR: [{ supplierProductId: { gt: 0 } }, ...(azanCatalog.OR ?? [])],
     isActive: true,
     stockQuantity: { gt: 0 },
-    ...extra,
   }
   if (!isMedicineShopEnabled()) {
     w.type = 'GENERAL'
@@ -173,7 +175,7 @@ async function fetchProductsByIdsOrdered(ids: string[]): Promise<CartSuggestionP
   if (ids.length === 0) return []
   const rows = await prisma.product.findMany({
     where: {
-      ...buildCatalogWhere(),
+      ...cartSuggestionProductWhere(),
       id: { in: ids },
     },
     select: {
@@ -289,7 +291,7 @@ async function categoryNeighborIds(
   const excludeList = [...exclude]
   const rows = await prisma.product.findMany({
     where: {
-      ...buildCatalogWhere(),
+      ...cartSuggestionProductWhere(),
       categoryId: { in: [...catIds] },
       ...(excludeList.length > 0 ? { id: { notIn: excludeList } } : {}),
     },
@@ -304,7 +306,7 @@ async function popularityFallbackIds(exclude: Set<string>, take: number): Promis
   const excludeList = [...exclude]
   const rows = await prisma.product.findMany({
     where: {
-      ...buildCatalogWhere(),
+      ...cartSuggestionProductWhere(),
       ...(excludeList.length > 0 ? { id: { notIn: excludeList } } : {}),
     },
     select: { id: true },
@@ -352,71 +354,56 @@ export async function getEngineCartSuggestions(options: {
   ]
 
   const exclude = new Set(productIdsInCart)
-  const orderedIds: string[] = []
+  const result: CartSuggestionProduct[] = []
 
-  const pushUnique = (ids: string[]) => {
-    for (const id of ids) {
-      if (exclude.has(id) || orderedIds.includes(id)) continue
-      orderedIds.push(id)
-      if (orderedIds.length >= limit) return
+  const appendEligible = async (ids: string[]) => {
+    const candidates = [...new Set(ids)].filter((id) => !exclude.has(id))
+    const products = await fetchProductsByIdsOrdered(candidates)
+    for (const product of products.slice(0, limit - result.length)) {
+      result.push(product)
+      exclude.add(product.id)
     }
   }
 
   // 0) ইন্টারঅ্যাকশন অ্যাঙ্কার থেকে co-purchase আগে (ব্রাউজ/অ্যাড সিগন্যাল বুস্ট)
-  if (orderedIds.length < limit && interactionAnchors.length > 0) {
+  if (result.length < limit && interactionAnchors.length > 0) {
     const coInt = await coPurchaseFromMaterialized(
       interactionAnchors,
       exclude,
       CO_PURCHASE_SAMPLE
     )
-    pushUnique(coInt)
+    await appendEligible(coInt)
   }
 
   // 1) ম্যাটেরিয়ালাইজড co-purchase — কার্ট + ইতিহাস + ইন্টারঅ্যাকশন সিড
-  const coMat = await coPurchaseFromMaterialized(
-    seedForCoPurchase,
-    exclude,
-    CO_PURCHASE_SAMPLE
-  )
-  pushUnique(coMat)
-
-  // 2) লাইভ অর্ডার জয়েন (টেবিল খালি / নতুন পণ্য টপ-আপ)
-  if (orderedIds.length < limit && seedForCoPurchase.length > 0) {
-    const coLive = await coPurchaseProductIds(
-      seedForCoPurchase,
-      new Set([...exclude, ...orderedIds])
-    )
-    pushUnique(coLive)
+  if (result.length < limit) {
+    const coMat = await coPurchaseFromMaterialized(seedForCoPurchase, exclude, CO_PURCHASE_SAMPLE)
+    await appendEligible(coMat)
   }
 
-  if (orderedIds.length < limit) {
+  // 2) লাইভ অর্ডার জয়েন (টেবিল খালি / নতুন পণ্য টপ-আপ)
+  if (result.length < limit && seedForCoPurchase.length > 0) {
+    const coLive = await coPurchaseProductIds(seedForCoPurchase, exclude)
+    await appendEligible(coLive)
+  }
+
+  if (result.length < limit) {
     // 3) কার্ট + (লগইন হলে) ইতিহাসের ক্যাটাগরি / লিগেসি মেডিসিন ক্যাটাগরি
-    const need = limit - orderedIds.length
+    const need = limit - result.length
     const neighbor = await categoryNeighborIds(
       categorySeedProducts,
       categoryIdsFromLegacyMedicine,
-      new Set([...exclude, ...orderedIds]),
+      exclude,
       need + 8
     )
-    pushUnique(neighbor)
+    await appendEligible(neighbor)
   }
 
-  if (orderedIds.length < limit) {
-    const need = limit - orderedIds.length
-    const pop = await popularityFallbackIds(
-      new Set([...exclude, ...orderedIds]),
-      need + 8
-    )
-    pushUnique(pop)
+  if (result.length < limit) {
+    const need = limit - result.length
+    const pop = await popularityFallbackIds(exclude, need + 8)
+    await appendEligible(pop)
   }
 
-  const slice = orderedIds.slice(0, limit)
-  const products = await fetchProductsByIdsOrdered(slice)
-  const byId = new Map(products.map((p) => [p.id, p]))
-  const result: CartSuggestionProduct[] = []
-  for (const id of slice) {
-    const p = byId.get(id)
-    if (p) result.push(p)
-  }
   return result
 }

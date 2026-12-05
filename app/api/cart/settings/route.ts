@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
-import { getEngineCartSuggestions } from '@/lib/cart-suggestions-engine'
+import { cartSuggestionProductWhere, getEngineCartSuggestions } from '@/lib/cart-suggestions-engine'
 import { resolveMediaUrlAbsolute } from '@/lib/media-url'
 
 export const dynamic = 'force-dynamic'
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
       .filter(Boolean)
 
     const manual = await prisma.cartSuggestion.findMany({
-      where: { isActive: true },
+      where: { isActive: true, product: { is: cartSuggestionProductWhere() } },
       include: {
         product: {
           select: {
