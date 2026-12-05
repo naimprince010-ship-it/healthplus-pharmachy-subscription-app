@@ -95,6 +95,8 @@ export default function AzanWholesalePage() {
   const [unpublishing, setUnpublishing] = useState(false)
   const [reconcilingStock, setReconcilingStock] = useState(false)
   const [refreshingImages, setRefreshingImages] = useState(false)
+  const [resolvingMatches, setResolvingMatches] = useState(false)
+  const [matchResult, setMatchResult] = useState<string | null>(null)
   const [imageResult, setImageResult] = useState<string | null>(null)
   const [stockResult, setStockResult] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
@@ -181,6 +183,23 @@ export default function AzanWholesalePage() {
       toast.error(error instanceof Error ? error.message : 'Could not unpublish non-Azan products')
     } finally {
       setUnpublishing(false)
+    }
+  }
+
+  const resolveMatches = async () => {
+    if (!confirm('Repair listings with a verified Azan match and unpublish unresolved listings?')) return
+    setResolvingMatches(true)
+    setMatchResult(null)
+    try {
+      const response = await fetch('/api/admin/products/azan-stock', { method: 'PUT' })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Could not resolve unmatched products')
+      setMatchResult(`Reviewed ${data.reviewed} listings. Repaired ${data.repaired} and unpublished ${data.unpublished}.`)
+      await fetchSummary()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not resolve unmatched products')
+    } finally {
+      setResolvingMatches(false)
     }
   }
 
@@ -624,6 +643,15 @@ export default function AzanWholesalePage() {
           {refreshingImages ? 'Refreshing Azan images…' : 'Refresh Azan images'}
         </button>
         {imageResult && <p role="status" className="mt-2 text-sm text-gray-600">{imageResult}</p>}
+        <button
+          type="button"
+          onClick={resolveMatches}
+          disabled={resolvingMatches}
+          className="ml-2 mt-3 rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-900 disabled:opacity-50"
+        >
+          {resolvingMatches ? 'Checking unmatched listings…' : 'Resolve unmatched Azan listings'}
+        </button>
+        {matchResult && <p role="status" className="mt-2 text-sm text-gray-600">{matchResult}</p>}
       </div>
 
       {/* Step 1 & 2 */}
