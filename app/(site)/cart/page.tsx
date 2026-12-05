@@ -18,34 +18,6 @@ interface SuggestionProduct {
   mrp?: number
   imageUrl: string | null
   slug: string
-  /** Legacy medicine rows from /api/products use MEDICINE + /medicines/… */
-  catalogKind?: 'PRODUCT' | 'MEDICINE'
-  productHref?: string
-}
-
-function mapCatalogRowToSuggestion(p: {
-  id: string
-  name: string
-  slug: string
-  imageUrl?: string | null
-  sellingPrice?: number | null
-  price?: number
-  mrp?: number | null
-  type?: string
-  href?: string
-}): SuggestionProduct {
-  const isMedicine = p.type === 'MEDICINE'
-  const href = p.href ?? (isMedicine ? `/medicines/${p.slug}` : `/products/${p.slug}`)
-  return {
-    id: p.id,
-    name: p.name,
-    slug: p.slug,
-    imageUrl: p.imageUrl ?? null,
-    price: Number(p.sellingPrice ?? p.price ?? 0),
-    mrp: p.mrp ?? undefined,
-    catalogKind: isMedicine ? 'MEDICINE' : 'PRODUCT',
-    productHref: href,
-  }
 }
 
 interface CartSettings {
@@ -144,48 +116,10 @@ export default function CartPage() {
         if (data.settings) {
           setSettings(data.settings)
         }
-        const list = data.suggestions as SuggestionProduct[] | undefined
-        if (list?.length) {
-          const mapped: SuggestionProduct[] = list.map((s) => ({
-            ...s,
-            catalogKind: 'PRODUCT',
-            productHref: `/products/${s.slug}`,
-          }))
-          setSuggestions(mapped)
-        } else {
-          setSuggestions([])
-        }
+        setSuggestions((data.suggestions as SuggestionProduct[] | undefined) ?? [])
       } catch (error) {
         console.error('Failed to fetch cart config:', error)
-        if (cancelled) return
-        try {
-          const fallbackRes = await fetch(
-            '/api/products?limit=16&sortBy=stockQuantity&sortOrder=desc'
-          )
-          const fallbackData = await fallbackRes.json()
-          if (cancelled) return
-          if (fallbackData.products?.length) {
-            setSuggestions(
-              fallbackData.products
-                .slice(0, 12)
-                .map((p: {
-                  id: string
-                  name: string
-                  slug: string
-                  imageUrl?: string | null
-                  sellingPrice?: number | null
-                  price?: number
-                  mrp?: number | null
-                  type?: string
-                  href?: string
-                }) => mapCatalogRowToSuggestion(p))
-            )
-          } else {
-            setSuggestions([])
-          }
-        } catch {
-          if (!cancelled) setSuggestions([])
-        }
+        if (!cancelled) setSuggestions([])
       } finally {
         if (!cancelled) setSuggestionsReady(true)
       }
@@ -304,20 +238,6 @@ export default function CartPage() {
 
   // Add suggestion to cart
   const handleAddSuggestion = (product: SuggestionProduct) => {
-    if (product.catalogKind === 'MEDICINE') {
-      addItem({
-        id: product.id,
-        medicineId: product.id,
-        name: product.name,
-        price: product.price,
-        mrp: product.mrp,
-        image: product.imageUrl || undefined,
-        type: 'MEDICINE',
-        slug: product.slug,
-        unitLabelBn: buildUnitLabelBn({}),
-      })
-      return
-    }
     addItem({
       id: product.id,
       productId: product.id,
@@ -330,9 +250,6 @@ export default function CartPage() {
       unitLabelBn: buildUnitLabelBn({}),
     })
   }
-
-  const suggestionHref = (p: SuggestionProduct) =>
-    p.productHref ?? `/products/${p.slug}`
 
   const renderSuggestionsBlock = (opts: { compact?: boolean }) => {
     const showSkeleton = !suggestionsReady && suggestions.length === 0
@@ -373,7 +290,7 @@ export default function CartPage() {
                     key={product.id}
                     className="flex min-h-[220px] min-w-[140px] max-w-[160px] flex-shrink-0 flex-col rounded-xl bg-white p-3 shadow-sm lg:min-w-[180px] lg:max-w-[200px]"
                   >
-                    <Link href={suggestionHref(product)} className="block min-w-0">
+                    <Link href={`/products/${product.slug}`} className="block min-w-0">
                       <div className="relative mb-2 h-20 w-full overflow-hidden rounded-lg bg-gray-100 lg:h-28">
                         {product.imageUrl ? (
                           <Image
