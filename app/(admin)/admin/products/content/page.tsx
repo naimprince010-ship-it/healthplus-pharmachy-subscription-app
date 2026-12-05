@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 
 type Copy = { description: string; seoTitle: string; seoDescription: string }
+type ReviewAction = 'save' | 'publish' | 'discard'
 type Row = {
   id: string; name: string; type: string; category: string; stockQuantity: number
   supplierSku: string | null; sizeLabel: string | null; brandName: string | null
@@ -12,6 +13,7 @@ type Row = {
   revision: number | null; sourceNotes: string | null
   description: string | null; seoTitle: string | null; seoDescription: string | null
   existingTitle: string | null; existingMeta: string | null
+  editedCopy?: Copy
 }
 type Category = { name: string; slug: string }
 const endpoint = '/api/admin/products/content'
@@ -21,29 +23,25 @@ const primary = 'rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white
 
 async function submit(method: string, body: object) {
   const response = await fetch(endpoint, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(result.error || 'অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')
+  const result = await response.json().catch(() => null)
+  if (!response.ok || !result) throw new Error(result?.error || 'অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')
   return result
 }
 
-function DraftEditor({ row, onDone }: { row: Row; onDone: () => void }) {
-  const [copy, setCopy] = useState<Copy>({
+function draftCopy(row: Row): Copy {
+  return row.editedCopy ?? {
     description: row.description || '', seoTitle: row.seoTitle || '', seoDescription: row.seoDescription || '',
-  })
-  const [revision, setRevision] = useState(row.revision)
-  const [busy, setBusy] = useState(false)
-  async function review(action: 'save' | 'publish' | 'discard') {
-    if (action === 'discard' && !confirm('এই খসড়া মুছে ফেলবেন?')) return
-    setBusy(true)
-    try {
-      const result = await submit('PATCH', { action, id: row.id, revision, ...(action !== 'discard' && { copy }) })
-      if (action === 'save') setRevision(result.revision)
-      else onDone()
-      toast.success(action === 'publish' ? 'পণ্যের বিবরণ আপডেট হয়েছে।' : action === 'save' ? 'খসড়া সেভ হয়েছে।' : 'খসড়া মুছে ফেলা হয়েছে।')
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'সেভ করা যায়নি।')
-    } finally { setBusy(false) }
   }
+}
+
+function submitReview(row: Row, action: ReviewAction) {
+  return submit('PATCH', { action, id: row.id, revision: row.revision, ...(action !== 'discard' && { copy: draftCopy(row) }) })
+}
+
+function DraftEditor({ row, busy, setCopy, review }: {
+  row: Row; busy: boolean; setCopy: (copy: Copy) => void; review: (action: ReviewAction) => void
+}) {
+  const copy = draftCopy(row)
   return <fieldset disabled={busy} className="mt-3 space-y-3">
     <label className="block">বাংলা বিবরণ<textarea className={input} rows={4} value={copy.description} onChange={e => setCopy({ ...copy, description: e.target.value })} /></label>
     <label className="block">SEO শিরোনাম<input className={input} readOnly={!!row.existingTitle?.trim()} value={row.existingTitle?.trim() || copy.seoTitle} onChange={e => setCopy({ ...copy, seoTitle: e.target.value })} /></label>
@@ -73,8 +71,13 @@ export default function ProductContentPage() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [progress, setProgress] = useState('')
   const [summary, setSummary] = useState('')
+  const [publishFailures, setPublishFailures] = useState<string[]>([])
+  const [confirming, setConfirming] = useState(false)
+  const [singleBusy, setSingleBusy] = useState(false)
+  const busy = confirming || singleBusy || !!progress
   const query = new URLSearchParams({ category, stock: stock ? '1' : '0', view: review ? 'review' : 'missing', page: String(page) }).toString()
-  const loading = loadedQuery !== query
+  const requestKey = query + '#' + refresh
+  const loading = loadedQuery !== requestKey
 
   useEffect(() => {
     fetch('/api/admin/categories').then(async r => {
@@ -90,37 +93,71 @@ export default function ProductContentPage() {
       const data = await response.json()
       if (controller.signal.aborted) return
       setLoadError('')
-      setRows(data.rows)
+      setRows(previous => {
+        const edits = new Map(previous.filter(row => row.editedCopy).map(row => [row.id, row]))
+        return data.rows.map((row: Row) => {
+          const edited = edits.get(row.id)
+          return edited && edited.revision === row.revision ? { ...row, editedCopy: edited.editedCopy } : row
+        })
+      })
       setTotal(data.total)
       setCurrent(data.page)
       setSelected(ids => ids.filter(id => data.rows.some((r: Row) => r.id === id)))
     }).catch(() => {
-      if (!controller.signal.aborted) { setLoadError('তালিকা লোড করা যায়নি।'); setRows([]) }
-    }).finally(() => { if (!controller.signal.aborted) setLoadedQuery(query) })
+      if (!controller.signal.aborted) setLoadError('তালিকা লোড করা যায়নি।')
+    }).finally(() => { if (!controller.signal.aborted) setLoadedQuery(requestKey) })
     return () => controller.abort()
-  }, [query, refresh])
+  }, [query, requestKey])
 
   function changeView(next: boolean) {
     setReview(next)
     setPage(1)
     setSelected([])
     setSummary('')
+    setPublishFailures([])
+    setErrors({})
   }
-  async function generate() {
+  async function reviewOne(row: Row, action: ReviewAction) {
+    if (action === 'discard' && !confirm('এই খসড়া মুছে ফেলবেন?')) return
+    setSingleBusy(true)
+    try {
+      const result = await submitReview(row, action)
+      if (action === 'save') {
+        setRows(items => items.map(item => item.id === row.id ? { ...item, ...draftCopy(row), editedCopy: undefined, revision: result.revision } : item))
+      } else {
+        setSelected(ids => ids.filter(id => id !== row.id))
+        setRefresh(n => n + 1)
+      }
+      toast.success(action === 'publish' ? 'পণ্যের বিবরণ আপডেট হয়েছে।' : action === 'save' ? 'খসড়া সেভ হয়েছে।' : 'খসড়া মুছে ফেলা হয়েছে।')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'সেভ করা যায়নি।')
+    } finally { setSingleBusy(false) }
+  }
+
+  async function processSelected() {
+    const batch = rows.filter(row => selected.includes(row.id))
+    setConfirming(false)
+    setSummary('')
+    setPublishFailures([])
     const failed: Record<string, string> = {}
+    const failures: string[] = []
     let ready = 0
-    for (const [index, id] of selected.entries()) {
-      setProgress((index + 1) + ' / ' + selected.length)
+    for (const [index, row] of batch.entries()) {
+      setProgress((index + 1) + ' / ' + batch.length)
       try {
-        await submit('POST', { id, notes: notes[id] || '' })
+        if (review) await submitReview(row, 'publish')
+        else await submit('POST', { id: row.id, notes: notes[row.id] || '' })
         ready++
       } catch (error) {
-        failed[id] = error instanceof Error ? error.message : 'খসড়া তৈরি হয়নি।'
+        const message = error instanceof Error ? error.message : 'অনুরোধ সম্পন্ন হয়নি।'
+        failed[row.id] = message
+        if (review) failures.push(row.name + ' — ' + message)
       }
     }
-    setErrors(failed)
-    setSelected(Object.keys(failed))
-    setSummary(ready + 'টি খসড়া পর্যালোচনার জন্য প্রস্তুত। ব্যর্থ ' + Object.keys(failed).length + 'টি।')
+    setErrors(review ? {} : failed)
+    setPublishFailures(failures)
+    setSelected(review ? [] : Object.keys(failed))
+    setSummary(ready + (review ? 'টি খসড়া প্রকাশিত হয়েছে।' : 'টি খসড়া পর্যালোচনার জন্য প্রস্তুত।') + ' ব্যর্থ ' + Object.keys(failed).length + 'টি।')
     setProgress('')
     setRefresh(n => n + 1)
   }
@@ -128,7 +165,7 @@ export default function ProductContentPage() {
   return <main className="space-y-5">
     <Link className="text-sm text-teal-700" href="/admin/products">← Products</Link>
     <h1 className="text-2xl font-bold">পণ্যের বাংলা বিবরণ</h1>
-    <fieldset disabled={!!progress} className="space-y-4">
+    <fieldset disabled={busy} className="space-y-4">
       <div className="flex flex-wrap gap-2">
         <button className={review ? button : primary} aria-pressed={!review} onClick={() => changeView(false)}>বিবরণ খালি</button>
         <button className={review ? primary : button} aria-pressed={review} onClick={() => changeView(true)}>খসড়া পর্যালোচনা</button>
@@ -143,18 +180,29 @@ export default function ProductContentPage() {
       </div>
     </fieldset>
     {summary && <p role="status">{summary}</p>}
+    {publishFailures.length > 0 && <ul aria-label="প্রকাশে সমস্যা" className="list-inside list-disc text-red-700">
+      {publishFailures.map((failure, index) => <li key={index}>{failure}</li>)}
+    </ul>}
     {loadError ? <p role="alert">{loadError} <button className={button} onClick={() => setRefresh(n => n + 1)}>আবার চেষ্টা করুন</button></p> :
     loading ? <p>তালিকা লোড হচ্ছে…</p> : <>
       <div className="flex flex-wrap items-center gap-4">
         <strong>{total}টি পণ্য</strong>
-        {!review && rows.length > 0 && <>
-          <label><input type="checkbox" disabled={!!progress} checked={selected.length === rows.length} onChange={e => setSelected(e.target.checked ? rows.map(r => r.id) : [])} /> এই পৃষ্ঠার সব</label>
-          <button className={primary} disabled={!selected.length || !!progress} onClick={generate}>{progress ? 'তৈরি হচ্ছে ' + progress : 'নির্বাচিত পণ্যের বাংলা খসড়া তৈরি করুন (' + selected.length + ')'}</button>
+        {rows.length > 0 && <>
+          <label><input type="checkbox" disabled={busy} checked={selected.length === rows.length} onChange={e => setSelected(e.target.checked ? rows.map(r => r.id) : [])} /> এই পৃষ্ঠার সব</label>
+          <button className={primary} disabled={!selected.length || busy} onClick={() => review ? setConfirming(true) : processSelected()}>
+            {(review ? 'নির্বাচিত খসড়া প্রকাশ করুন' : 'নির্বাচিত পণ্যের বাংলা খসড়া তৈরি করুন') + ' (' + selected.length + ')'}
+          </button>
         </>}
       </div>
+      {confirming && <div role="group" aria-label="প্রকাশ নিশ্চিতকরণ" className="flex flex-wrap items-center gap-3 rounded-lg border border-teal-700 p-3">
+        <p>{selected.length}টি পণ্যের খসড়া সাইটে প্রকাশ করবেন?</p>
+        <button className={primary} onClick={processSelected}>প্রকাশ নিশ্চিত করুন</button>
+        <button className={button} onClick={() => setConfirming(false)}>ফিরে যান</button>
+      </div>}
+      {progress && <p role="status">{review ? 'প্রকাশ হচ্ছে ' : 'তৈরি হচ্ছে '}{progress}। শেষ হওয়া পর্যন্ত এই পৃষ্ঠাটি খোলা রাখুন।</p>}
       {rows.map(row => <article key={row.id} className="space-y-2 rounded-lg border border-gray-200 bg-white p-4 text-sm">
         <div className="flex items-start gap-3">
-          {!review && <input aria-label={row.name} type="checkbox" className="mt-1" checked={selected.includes(row.id)} disabled={!!progress} onChange={e => setSelected(ids => e.target.checked ? [...ids, row.id] : ids.filter(id => id !== row.id))} />}
+          <input aria-label={row.name} type="checkbox" className="mt-1" checked={selected.includes(row.id)} disabled={busy} onChange={e => setSelected(ids => e.target.checked ? [...ids, row.id] : ids.filter(id => id !== row.id))} />
           <div><h2 className="font-semibold"><Link href={'/admin/products/' + row.id + '/edit'}>{row.name}</Link></h2>
             <p className="text-gray-600">{[row.brandName, row.category, row.sizeLabel, row.supplierSku && 'SKU ' + row.supplierSku, 'স্টক ' + row.stockQuantity].filter(Boolean).join(' · ')}</p></div>
         </div>
@@ -163,12 +211,13 @@ export default function ProductContentPage() {
           {!review && <label>এই SKU-এর যাচাই করা লেবেল বা সরবরাহকারীর তথ্য<textarea className={input} rows={2} maxLength={3000} disabled={!!progress} value={notes[row.id] || ''} onChange={e => setNotes({ ...notes, [row.id]: e.target.value })} /></label>}
         </details>
         {errors[row.id] && <p role="alert" className="text-red-700">{errors[row.id]}</p>}
-        {review && <DraftEditor key={row.revision} row={row} onDone={() => { setRows(items => items.filter(item => item.id !== row.id)); setRefresh(n => n + 1) }} />}
+        {review && <DraftEditor row={row} busy={busy} review={action => reviewOne(row, action)}
+          setCopy={editedCopy => setRows(items => items.map(item => item.id === row.id ? { ...item, editedCopy } : item))} />}
       </article>)}
       {total > 50 && <div className="flex items-center gap-3">
-        <button className={button} disabled={current <= 1 || !!progress} onClick={() => setPage(current - 1)}>আগের পৃষ্ঠা</button>
+        <button className={button} disabled={current <= 1 || busy} onClick={() => { setSelected([]); setPage(current - 1) }}>আগের পৃষ্ঠা</button>
         <span>{current} / {Math.ceil(total / 50)}</span>
-        <button className={button} disabled={current * 50 >= total || !!progress} onClick={() => setPage(current + 1)}>পরের পৃষ্ঠা</button>
+        <button className={button} disabled={current * 50 >= total || busy} onClick={() => { setSelected([]); setPage(current + 1) }}>পরের পৃষ্ঠা</button>
       </div>}
     </>}
   </main>
