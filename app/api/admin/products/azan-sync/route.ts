@@ -199,12 +199,6 @@ async function fetchAzanCatalogMeta(): Promise<{ endpoint: string; fullUrl: stri
   for (const endpoint of endpoints) {
     const testUrl = new URL(endpoint, baseUrl)
     testUrl.searchParams.set('page', '1')
-    for (const [k, v] of [
-      ['app_id', appId],
-      ['secret_key', secretKey],
-    ] as const) {
-      if (!testUrl.searchParams.has(k)) testUrl.searchParams.set(k, v)
-    }
     const testResponse = await fetch(testUrl.toString(), {
       headers: {
         Accept: 'application/json',
@@ -212,6 +206,9 @@ async function fetchAzanCatalogMeta(): Promise<{ endpoint: string; fullUrl: stri
         'Secret-Key': secretKey,
       },
     })
+    if (testResponse.status === 401 || testResponse.status === 403) {
+      throw new Error(`Azan catalog authentication failed (HTTP ${testResponse.status}). Check the credentials and API environment.`)
+    }
     if (!testResponse.ok) continue
     const testPayload = (await testResponse.json()) as AnyRecord
     const testList = extractList(testPayload)
@@ -248,12 +245,6 @@ async function fetchAzanProducts() {
   for (const endpoint of endpoints) {
     const testUrl = new URL(endpoint, baseUrl)
     testUrl.searchParams.set('page', '1')
-    for (const [k, v] of [
-      ['app_id', appId],
-      ['secret_key', secretKey],
-    ] as const) {
-      if (!testUrl.searchParams.has(k)) testUrl.searchParams.set(k, v)
-    }
     const testResponse = await fetch(testUrl.toString(), {
       headers: {
         Accept: 'application/json',
@@ -261,6 +252,9 @@ async function fetchAzanProducts() {
         'Secret-Key': secretKey,
       },
     })
+    if (testResponse.status === 401 || testResponse.status === 403) {
+      throw new Error(`Azan catalog authentication failed (HTTP ${testResponse.status}). Check the credentials and API environment.`)
+    }
     if (!testResponse.ok) continue
     const testPayload = (await testResponse.json()) as AnyRecord
     const testList = extractList(testPayload)
@@ -280,12 +274,6 @@ async function fetchAzanProducts() {
   for (let page = 1; page <= effectiveMaxPages; page++) {
     const url = new URL(activeEndpoint, baseUrl)
     url.searchParams.set('page', String(page))
-    for (const [k, v] of [
-      ['app_id', appId],
-      ['secret_key', secretKey],
-    ] as const) {
-      if (!url.searchParams.has(k)) url.searchParams.set(k, v)
-    }
 
     const response = await fetch(url.toString(), {
       headers: {
@@ -295,7 +283,7 @@ async function fetchAzanProducts() {
       },
     })
 
-    if (!response.ok) break
+    if (!response.ok) throw new Error(`Azan catalog request failed on page ${page} (HTTP ${response.status})`)
     const payload = (await response.json()) as AnyRecord
     if (page === 1) {
       const m = parseAzanMeta(payload.meta)
@@ -536,7 +524,7 @@ export async function GET(request: NextRequest) {
           : !of.hasApiCredentials
             ? 'Set AZAN_WHOLESALE_APP_ID and AZAN_WHOLESALE_SECRET_KEY on production.'
             : of.usingDefaultBaseUrl
-              ? 'If your App-Id/Secret are for Azan **sandbox/staging**, you must also set AZAN_WHOLESALE_BASE_URL to that API origin (e.g. https://staging.azanwholesale.com). The default is https://api.azanwholesale.com (live) and will reject sandbox keys.'
+              ? 'If your App-Id/Secret are for Azan **sandbox/staging**, you must also set AZAN_WHOLESALE_BASE_URL to that API origin (e.g. https://betaapi.azanwholesale.com). The default is https://api.azanwholesale.com (live) and will reject sandbox keys.'
               : null,
       },
     })

@@ -229,21 +229,6 @@ function buildAuthHeaders(appId: string, secretKey: string): Record<string, stri
   }
 }
 
-function applyAuthQuery(url: URL, appId: string, secretKey: string) {
-  const possiblePairs: Array<[string, string]> = [
-    ['app_id', appId],
-    ['secret_key', secretKey],
-    ['appId', appId],
-    ['secretKey', secretKey],
-  ]
-
-  for (const [key, value] of possiblePairs) {
-    if (!url.searchParams.has(key)) {
-      url.searchParams.set(key, value)
-    }
-  }
-}
-
 async function resolveWorkingEndpoint(
   appId: string,
   secretKey: string,
@@ -256,7 +241,6 @@ async function resolveWorkingEndpoint(
     for (const endpoint of candidates) {
       const url = new URL(endpoint)
       applyExtraQuery(url, extraQuery)
-      applyAuthQuery(url, appId, secretKey)
       setPageParam(url, 1)
 
       try {
@@ -282,7 +266,7 @@ async function resolveWorkingEndpoint(
 
   // Do not return a "fallback" with list but no normalizable products (e.g. /api/v1/products without prices).
   throw new Error(
-    'No Azan endpoint returned products with a usable supplier price. Check AZAN_WHOLESALE_BASE_URL (use https://staging.azanwholesale.com for sandbox) and GET /api/en/products/by-api?per_page=...&selected_product=0 in the docs.',
+    'No Azan endpoint returned products with a usable supplier price. Check AZAN_WHOLESALE_BASE_URL (use https://betaapi.azanwholesale.com for sandbox) and GET /api/en/products/by-api?per_page=...&selected_product=0 in the docs.',
   )
 }
 
@@ -389,8 +373,8 @@ async function fetchAzanProducts(): Promise<AzanProduct[]> {
 
   const appId = process.env.AZAN_WHOLESALE_APP_ID
   const secretKey = process.env.AZAN_WHOLESALE_SECRET_KEY
-  const baseUrl = process.env.AZAN_WHOLESALE_BASE_URL || 'https://azanwholesale.com'
-  const fallbackBaseUrls = (process.env.AZAN_WHOLESALE_FALLBACK_BASE_URLS || 'https://extent.azanwholesale.com')
+  const baseUrl = process.env.AZAN_WHOLESALE_BASE_URL || 'https://api.azanwholesale.com'
+  const fallbackBaseUrls = (process.env.AZAN_WHOLESALE_FALLBACK_BASE_URLS || '')
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean)
@@ -412,7 +396,6 @@ async function fetchAzanProducts(): Promise<AzanProduct[]> {
   for (let page = 1; page <= effectiveMaxPages; page++) {
     const url = new URL(endpoint)
     applyExtraQuery(url, extraQuery)
-    applyAuthQuery(url, appId, secretKey)
     setPageParam(url, page)
 
     const response = await fetch(url.toString(), {
@@ -421,8 +404,7 @@ async function fetchAzanProducts(): Promise<AzanProduct[]> {
     })
 
     if (!response.ok) {
-      console.warn(`Azan API failed at page ${page}: ${response.status} ${response.statusText}. Stopping pagination and saving what we have.`)
-      break
+      throw new Error(`Azan catalog request failed on page ${page} (HTTP ${response.status})`)
     }
 
     const payload = (await response.json()) as AnyRecord
