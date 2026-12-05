@@ -87,17 +87,10 @@ export async function sendOTP(phone: string): Promise<{ sessionId: string; messa
 
   const smsMessage = `Your Halalzi OTP is ${otp}. Valid for 5 minutes.`
   const smsResult = await sendMIMSMS(normalizedPhone, smsMessage)
-  const allowFallback = process.env.OTP_ALLOW_FALLBACK === 'true' || process.env.NODE_ENV !== 'production'
-
   if (!smsResult.ok) {
     await prisma.otpSession.delete({ where: { id: session.id } }).catch(() => undefined)
-    console.warn(`[OTP] SMS failed for ${normalizedPhone}: ${smsResult.error || 'Unknown SMS provider error'}`)
-
-    if (!allowFallback) {
-      throw new Error('OTP SMS delivery failed. Please try again in a moment.')
-    }
-
-    console.log(`[OTP FALLBACK] OTP for ${normalizedPhone}: ${otp} (expires in 5 minutes)`)
+    console.warn('[OTP] SMS delivery failed:', smsResult.error || 'Unknown SMS provider error')
+    throw new Error('OTP SMS delivery failed. Please try again in a moment.')
   }
 
   return {
