@@ -3,6 +3,7 @@ import { collectKeys, createFakePrisma, jsonRequest } from '../helpers'
 
 const h = vi.hoisted(() => ({
   db: null as unknown as ReturnType<typeof import('../helpers').createFakePrisma>,
+  takeOtpSlot: vi.fn(),
   sentOtps: [] as { phone: string; otp: string }[],
 }))
 
@@ -27,7 +28,8 @@ const START = new Date('2026-10-14T00:00:00Z')
 const lastOtp = () => h.sentOtps[h.sentOtps.length - 1]
 
 beforeEach(() => {
-  h.db = createFakePrisma()
+  h.takeOtpSlot.mockReset()
+  h.db = Object.assign(createFakePrisma(), { $queryRaw: h.takeOtpSlot })
   h.sentOtps.length = 0
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(START)
@@ -128,8 +130,21 @@ describe('OTP hourly rate limit', () => {
     expect(observedKey).not.toContain('203.0.113.9')
   })
 
-  it('fails closed in production when Redis is unavailable', async () => {
+  it('uses a shared database rate limit in production when Redis is unconfigured', async () => {
     vi.stubEnv('NODE_ENV', 'production')
+    h.takeOtpSlot.mockResolvedValueOnce([{ count: 10, ttl: 220 }])
+      .mockResolvedValueOnce([{ count: 11, ttl: 219 }])
+    const { checkOtpSendIpLimit } = await import('@/lib/auth/otp-ip-limit')
+    await expect(checkOtpSendIpLimit('203.0.113.9', null)).resolves.toEqual({ allowed: true })
+    await expect(checkOtpSendIpLimit('203.0.113.9', null)).resolves.toEqual({
+      allowed: false, retryAfterSeconds: 219, reason: 'rate_limited',
+    })
+    expect(h.takeOtpSlot.mock.calls[0][1]).toMatch(/^security:otp-send:ip:[a-f0-9]{64}$/)
+  })
+
+  it('fails closed in production when the shared database is unavailable', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    h.takeOtpSlot.mockRejectedValueOnce(new Error('Database unavailable'))
     const { checkOtpSendIpLimit } = await import('@/lib/auth/otp-ip-limit')
     await expect(checkOtpSendIpLimit('203.0.113.9', null)).resolves.toEqual({
       allowed: false,

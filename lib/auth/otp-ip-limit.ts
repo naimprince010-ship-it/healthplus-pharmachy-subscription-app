@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { isIP } from 'node:net'
+import { prisma } from '@/lib/prisma'
 import { redis } from '@/lib/redis'
 
 const WINDOW_SECONDS = 10 * 60
@@ -47,9 +48,38 @@ function ipKey(ip: string): string {
   return `${KEY_PREFIX}:${digest}`
 }
 
+// The reserved Setting namespace provides a durable fallback without a schema migration.
+async function takePostgresSlot(key: string): Promise<[number, number]> {
+  const [row] = await prisma.$queryRaw<{ count: number; ttl: number }[]>`
+    WITH cleanup AS (
+      DELETE FROM "Setting"
+      WHERE "key" IN (
+        SELECT "key" FROM "Setting"
+        WHERE "key" LIKE 'security:otp-send:ip:%' AND "key" <> ${key}
+          AND "updatedAt" < CURRENT_TIMESTAMP - INTERVAL '1 day'
+          AND (SELECT random()) < 0.01
+        LIMIT 100
+        FOR UPDATE SKIP LOCKED
+      )
+    )
+    INSERT INTO "Setting" ("id", "key", "value", "updatedAt")
+    VALUES (${key}, ${key}, '{"count":1}'::jsonb, CURRENT_TIMESTAMP)
+    ON CONFLICT ("key") DO UPDATE
+    SET "value" = jsonb_build_object('count',
+          CASE WHEN "Setting"."updatedAt" <= CURRENT_TIMESTAMP - make_interval(secs => ${WINDOW_SECONDS}::int)
+            THEN 1 ELSE LEAST(("Setting"."value"->>'count')::int + 1, ${MAX_REQUESTS_PER_WINDOW + 1}::int) END),
+        "updatedAt" = CASE WHEN "Setting"."updatedAt" <= CURRENT_TIMESTAMP - make_interval(secs => ${WINDOW_SECONDS}::int)
+          THEN CURRENT_TIMESTAMP ELSE "Setting"."updatedAt" END
+    RETURNING ("value"->>'count')::int AS count,
+      GREATEST(1, CEIL(EXTRACT(EPOCH FROM ("updatedAt" + make_interval(secs => ${WINDOW_SECONDS}::int) - CURRENT_TIMESTAMP))))::int AS ttl
+  `
+  if (!row || !Number.isInteger(row.count) || row.count < 1) throw new Error('Invalid OTP rate-limit state')
+  return [row.count, row.ttl]
+}
+
 /**
  * Shared fixed-window rate limit. The Lua script makes increment + initial TTL atomic.
- * Production fails closed when Redis is missing; development/test stays usable without it.
+ * Production uses PostgreSQL when Redis is unconfigured and fails closed on storage errors.
  */
 export async function checkOtpSendIpLimit(
   ip: string | null,
@@ -61,11 +91,7 @@ export async function checkOtpSendIpLimit(
       : { allowed: true }
   }
 
-  if (!store) {
-    return process.env.NODE_ENV === 'production'
-      ? { allowed: false, retryAfterSeconds: 60, reason: 'unavailable' }
-      : { allowed: true }
-  }
+  if (!store && process.env.NODE_ENV !== 'production') return { allowed: true }
 
   const script = `
     local count = redis.call('INCR', KEYS[1])
@@ -77,11 +103,10 @@ export async function checkOtpSendIpLimit(
   `
 
   try {
-    const result = (await store.eval(
-      script,
-      [ipKey(ip)],
-      [WINDOW_SECONDS],
-    )) as [number, number]
+    const key = ipKey(ip)
+    const result = store
+      ? await store.eval(script, [key], [WINDOW_SECONDS]) as [number, number]
+      : await takePostgresSlot(key)
     const count = Number(result[0])
     const ttl = Math.max(1, Number(result[1]) || WINDOW_SECONDS)
 
