@@ -2,6 +2,7 @@ import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { prismaWhereAzanCatalogProducts } from '@/lib/integrations/azan-catalog'
 import { invalidateSearchIndex } from '@/lib/search-index'
 
 export const maxDuration = 120
@@ -104,13 +105,19 @@ async function reconcile(mode: 'report' | 'stock' | 'images' | 'resolve') {
     }
 
     const products = await prisma.product.findMany({
-      where: { deletedAt: null, isActive: true, OR: [{ supplierProductId: { not: null } }, { supplierSku: { not: null } }] },
-      select: { id: true, name: true, slug: true, supplierProductId: true, supplierSku: true, stockQuantity: true, inStock: true, imageUrl: true },
+      where: mode === 'report'
+        ? { deletedAt: null, OR: [{ supplierProductId: { not: null } }, prismaWhereAzanCatalogProducts()] }
+        : { deletedAt: null, isActive: true, OR: [{ supplierProductId: { not: null } }, { supplierSku: { not: null } }] },
+      select: { id: true, name: true, slug: true, supplierProductId: true, supplierSku: true, stockQuantity: true, inStock: true, imageUrl: true, isActive: true },
     })
     const adjustments: { id: string; stock: number }[] = []
     const imageUpdates: { id: string; image: string; previous: string | null }[] = []
     let missingImages = 0
     const unmatched = []
+    const publishedInStock = new Set<number>()
+    const sellableOnHalalzi = new Set<number>()
+    const importedInStock = new Set<number>()
+    let publishedListings = 0
     const resolutions: {
       id: string
       previousId: number | null
@@ -130,7 +137,24 @@ async function reconcile(mode: 'report' | 'stock' | 'images' | 'resolve') {
 
     for (const product of products) {
       const sku = product.supplierSku?.trim()
-      const item = product.supplierProductId != null ? byId.get(product.supplierProductId) : bySku.get(sku ?? '')
+      let item = product.supplierProductId != null ? byId.get(product.supplierProductId) : bySku.get(sku ?? '')
+      if (mode === 'report') {
+        if (!sku && product.supplierProductId == null) {
+          const slugSku = product.slug.match(/-([0-9]{8,14})$/)?.[1]
+          const candidate = slugSku ? bySku.get(slugSku) : undefined
+          if (candidate?.name && comparableName(product.name) === comparableName(candidate.name)) item = candidate
+        }
+        if (item?.id && (!sku || String(item.sku ?? '').trim() === sku) &&
+          typeof item.stock === 'number' && Number.isInteger(item.stock) && item.stock > 0) {
+          importedInStock.add(item.id)
+          if (product.isActive) {
+            publishedInStock.add(item.id)
+            if (product.inStock && product.stockQuantity > 0) sellableOnHalalzi.add(item.id)
+          }
+        }
+        if (!product.isActive) continue
+        publishedListings++
+      }
       if (mode === 'images') {
         const current = product.imageUrl
         if (current?.trim() && !/^https?:\/\/euadmin\.eurasiasupplies\.com\//i.test(current)) continue
@@ -217,7 +241,22 @@ async function reconcile(mode: 'report' | 'stock' | 'images' | 'resolve') {
       return NextResponse.json({ reviewed: resolutions.length, repaired, unpublished: changed.length - repaired })
     }
 
-    if (mode === 'report') return NextResponse.json({ checked: products.length, unmatched })
+    if (mode === 'report') {
+      const supplierInStock = supplier.filter(item => typeof item.stock === 'number' && Number.isInteger(item.stock) && item.stock > 0).length
+      return NextResponse.json({
+        checked: publishedListings,
+        unmatched,
+        availability: {
+          supplierTotal: supplier.length,
+          supplierInStock,
+          publishedInStock: publishedInStock.size,
+          sellableOnHalalzi: sellableOnHalalzi.size,
+          notPublished: supplierInStock - publishedInStock.size,
+          draftOnly: importedInStock.size - publishedInStock.size,
+          noVerifiedLocalMatch: supplierInStock - importedInStock.size,
+        },
+      })
+    }
 
     const changed = await prisma.$queryRaw<{ stockQuantity: number }[]>`
       UPDATE "Product" AS product
