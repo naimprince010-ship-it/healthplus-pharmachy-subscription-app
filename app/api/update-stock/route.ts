@@ -1,3 +1,5 @@
+import { revalidatePath } from 'next/cache'
+import { checkBearerSecret } from '@/lib/security/bearer'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { applyAzanInboundProductUpdate, isValidAzanInboundRequest } from '@/lib/integrations/azan-inbound-update'
@@ -14,7 +16,12 @@ const payloadSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    if (!isValidAzanInboundRequest(request.headers.get('authorization'))) {
+    const appId = process.env.AZAN_WHOLESALE_APP_ID?.trim()
+    const secret = process.env.AZAN_WHOLESALE_SECRET_KEY?.trim()
+    const headerSecret = request.headers.get('secret-key')
+    const hasAzanHeaders = Boolean(appId && request.headers.get('app-id') === appId && headerSecret &&
+      checkBearerSecret(`Bearer ${headerSecret}`, secret) === 'ok')
+    if (!hasAzanHeaders && !isValidAzanInboundRequest(request.headers.get('authorization'))) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
@@ -29,6 +36,9 @@ export async function POST(request: NextRequest) {
 
     const result = await applyAzanInboundProductUpdate('stock', parsed.data)
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
+
+    revalidatePath('/', 'layout')
+    if (hasAzanHeaders) return NextResponse.json({ status: true, message: 'Stock updated successfully' })
 
     return NextResponse.json({
       success: true,

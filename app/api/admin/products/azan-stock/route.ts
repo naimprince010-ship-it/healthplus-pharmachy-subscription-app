@@ -55,7 +55,15 @@ async function readCatalog() {
   return items
 }
 
+export async function GET() {
+  return reconcile(true)
+}
+
 export async function POST() {
+  return reconcile(false)
+}
+
+async function reconcile(reportOnly: boolean) {
   const session = await auth()
   if (session?.user.role !== 'ADMIN') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
@@ -72,15 +80,24 @@ export async function POST() {
 
     const products = await prisma.product.findMany({
       where: { deletedAt: null, isActive: true, OR: [{ supplierProductId: { not: null } }, { supplierSku: { not: null } }] },
-      select: { id: true, supplierProductId: true, supplierSku: true, stockQuantity: true, inStock: true },
+      select: { id: true, name: true, slug: true, supplierProductId: true, supplierSku: true, stockQuantity: true, inStock: true },
     })
     const adjustments: { id: string; stock: number }[] = []
-    let unmatched = 0
+    const unmatched = []
     for (const product of products) {
       const sku = product.supplierSku?.trim()
       const item = product.supplierProductId != null ? byId.get(product.supplierProductId) : bySku.get(sku ?? '')
-      if (!item || (sku && String(item.sku ?? '').trim() !== sku) || item.stock == null || !Number.isInteger(item.stock) || item.stock < 0) {
-        unmatched++
+      const reason = !item
+        ? product.supplierProductId != null
+          ? 'Supplier product ID missing'
+          : 'SKU missing or duplicated'
+        : sku && String(item.sku ?? '').trim() !== sku
+          ? 'Supplier product ID and SKU disagree'
+          : item.stock == null || !Number.isInteger(item.stock) || item.stock < 0
+            ? 'Supplier stock invalid'
+            : null
+      if (reason || item?.stock == null) {
+        unmatched.push({ name: product.name, slug: product.slug, sku, supplierProductId: product.supplierProductId, stock: product.stockQuantity, reason })
         continue
       }
 
@@ -88,6 +105,8 @@ export async function POST() {
         adjustments.push({ id: product.id, stock: item.stock })
       }
     }
+
+    if (reportOnly) return NextResponse.json({ checked: products.length, unmatched })
 
     const changed = await prisma.$queryRaw<{ stockQuantity: number }[]>`
       UPDATE "Product" AS product
@@ -106,7 +125,7 @@ export async function POST() {
 
     invalidateSearchIndex()
     revalidatePath('/', 'layout')
-    return NextResponse.json({ checked: products.length, unmatched, updated, outOfStock })
+    return NextResponse.json({ checked: products.length, unmatched: unmatched.length, updated, outOfStock })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Azan stock reconciliation failed'
     console.error('Azan stock reconciliation failed:', message)
