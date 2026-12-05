@@ -30,8 +30,6 @@ function getAuthHeaders(): Record<string, string> {
 /** Line item for POST /api/orders/store (Azan docs). */
 export interface AzanOrderLine {
   name: string
-  /** Reseller (Halalzi) product id — required by Azan */
-  product_id: string
   sales_price: number
   discount?: number
   quantity: number
@@ -43,7 +41,7 @@ export interface AzanOrderLine {
   reward_point_used?: number
   /** Azan Wholesale catalog id (from sync) — use with or instead of sku per Azan */
   supplier_product_id?: number
-  sku?: string | number
+  sku?: string
 }
 
 export interface AzanOrderPayload {

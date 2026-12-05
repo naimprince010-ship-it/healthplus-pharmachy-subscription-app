@@ -81,10 +81,11 @@ export async function forwardOrderToAzanById(orderId: string): Promise<{
     if (line.product.deletedAt) continue
 
     const p = line.product
-    const sku = p.supplierSku || extractSkuFromSlug(p.slug)
-    if (!sku) {
+    const sku = p.supplierSku?.trim() || extractSkuFromSlug(p.slug)
+    const validSku = sku && /^\d+-?\d+$/.test(sku) ? sku : null
+    if (!validSku && p.supplierProductId == null) {
       console.warn(
-        `[Azan] Order ${order.orderNumber}: product ${p.id} has no supplierSku; set from catalog sync. Skipping line.`,
+        `[Azan] Order ${order.orderNumber}: product ${p.id} has no valid Azan SKU or catalog ID. Skipping line.`,
       )
       continue
     }
@@ -124,7 +125,6 @@ export async function forwardOrderToAzanById(orderId: string): Promise<{
     const totalLine = toAzanBdtAmount(lineUnit * line.quantity, intTaka)
 
     const linePayload: AzanOrderLine = {
-      product_id: p.id,
       name: p.name,
       sales_price: salesListUnit,
       discount: discountPerUnit,
@@ -139,15 +139,7 @@ export async function forwardOrderToAzanById(orderId: string): Promise<{
     if (p.supplierProductId != null) {
       linePayload.supplier_product_id = p.supplierProductId
     }
-    // Azan sample uses numeric barcode when it is all digits
-    const skuStr = String(sku)
-    if (/^\d{4,20}$/.test(skuStr)) {
-      const n = Number(skuStr)
-      if (Number.isSafeInteger(n)) linePayload.sku = n
-      else linePayload.sku = skuStr
-    } else {
-      linePayload.sku = skuStr
-    }
+    if (validSku) linePayload.sku = validSku
 
     details.push(linePayload)
   }
@@ -375,18 +367,24 @@ function extractAzanOrderMetaFromResponse(data: unknown): {
     return { azanOrderId: null, azanStatus: null, trackingNumber: null, courierName: null, trackingUrl: null }
   }
   const bag = data as Record<string, unknown>
+  const nested = bag.data && typeof bag.data === 'object' && !Array.isArray(bag.data)
+    ? bag.data as Record<string, unknown>
+    : null
+  const sources = nested ? [nested, bag] : [bag]
   const readString = (...keys: string[]) => {
-    for (const key of keys) {
-      const v = bag[key]
-      if (typeof v === 'string' && v.trim()) return v.trim()
-      if (typeof v === 'number') return String(v)
+    for (const source of sources) {
+      for (const key of keys) {
+        const value = source[key]
+        if (typeof value === 'string' && value.trim()) return value.trim()
+        if (typeof value === 'number' && key !== 'status') return String(value)
+      }
     }
     return null
   }
 
   return {
     azanOrderId: readString('order_id', 'orderId', 'id', 'azan_order_id', 'platform_order_id'),
-    azanStatus: readString('status', 'order_status', 'delivery_status'),
+    azanStatus: readString('order_status', 'delivery_status', 'status'),
     trackingNumber: readString('tracking_number', 'trackingNo', 'consignment_id'),
     courierName: readString('courier_name', 'courier', 'delivery_partner'),
     trackingUrl: readString('tracking_url', 'trackingUrl'),
