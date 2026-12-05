@@ -15,6 +15,7 @@ function failedResponse(error: string, status: number) {
 
 const DEFAULT_ALLOWED_HOSTS = [
   'api.azanwholesale.com',
+  'cdn.azanwholesale.com',
   'staging.azanwholesale.com',
   'extent.azanwholesale.com',
   'azanwholesale.com',

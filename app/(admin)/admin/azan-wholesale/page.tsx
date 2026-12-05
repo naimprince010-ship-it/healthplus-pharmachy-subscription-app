@@ -94,6 +94,8 @@ export default function AzanWholesalePage() {
   const [loadingSummary, setLoadingSummary] = useState(true)
   const [unpublishing, setUnpublishing] = useState(false)
   const [reconcilingStock, setReconcilingStock] = useState(false)
+  const [refreshingImages, setRefreshingImages] = useState(false)
+  const [imageResult, setImageResult] = useState<string | null>(null)
   const [stockResult, setStockResult] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [publishing, setPublishing] = useState(false)
@@ -179,6 +181,21 @@ export default function AzanWholesalePage() {
       toast.error(error instanceof Error ? error.message : 'Could not unpublish non-Azan products')
     } finally {
       setUnpublishing(false)
+    }
+  }
+
+  const refreshImages = async () => {
+    setRefreshingImages(true)
+    setImageResult(null)
+    try {
+      const response = await fetch('/api/admin/products/azan-stock', { method: 'PATCH' })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Image refresh failed')
+      setImageResult(`Updated ${data.updated} product images. ${data.unmatched} could not be matched to a current image.`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Image refresh failed')
+    } finally {
+      setRefreshingImages(false)
     }
   }
 
@@ -594,6 +611,19 @@ export default function AzanWholesalePage() {
           {reconcilingStock ? 'Checking Azan stock…' : 'Reconcile Azan stock'}
         </button>
         {stockResult && <p role="status" className="mt-2 text-sm text-gray-600">{stockResult}</p>}
+      </div>
+
+      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-semibold text-gray-900">Azan product images</h2>
+        <button
+          type="button"
+          onClick={refreshImages}
+          disabled={refreshingImages}
+          className="mt-3 rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-900 disabled:opacity-50"
+        >
+          {refreshingImages ? 'Refreshing Azan images…' : 'Refresh Azan images'}
+        </button>
+        {imageResult && <p role="status" className="mt-2 text-sm text-gray-600">{imageResult}</p>}
       </div>
 
       {/* Step 1 & 2 */}
