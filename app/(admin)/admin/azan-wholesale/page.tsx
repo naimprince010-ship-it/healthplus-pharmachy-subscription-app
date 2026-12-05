@@ -100,6 +100,8 @@ export default function AzanWholesalePage() {
   const [imageResult, setImageResult] = useState<string | null>(null)
   const [stockResult, setStockResult] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const [publishingInStock, setPublishingInStock] = useState(false)
+  const [inStockPublishResult, setInStockPublishResult] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
   const [marginPercent, setMarginPercent] = useState('30')
   const [mappings, setMappings] = useState<MappingItem[]>([])
@@ -231,6 +233,24 @@ export default function AzanWholesalePage() {
       toast.error(error instanceof Error ? error.message : 'Stock reconciliation failed')
     } finally {
       setReconcilingStock(false)
+    }
+  }
+
+  const publishInStock = async () => {
+    if (!confirm('Publish matched drafts and new Azan products that are in stock and have a valid price and image?')) return
+    setPublishingInStock(true)
+    setInStockPublishResult(null)
+    try {
+      const response = await fetch('/api/admin/products/azan-publish', { method: 'POST' })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Could not publish in-stock Azan products')
+      const { identity, price, image, category } = data.skipped
+      setInStockPublishResult(`Published ${data.publishedDrafts} drafts and ${data.created} new products. Skipped: ${identity} identity, ${price} price, ${image} image, ${category} category.`)
+      await fetchSummary()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not publish in-stock Azan products')
+    } finally {
+      setPublishingInStock(false)
     }
   }
 
@@ -652,6 +672,19 @@ export default function AzanWholesalePage() {
           {resolvingMatches ? 'Checking unmatched listings…' : 'Resolve unmatched Azan listings'}
         </button>
         {matchResult && <p role="status" className="mt-2 text-sm text-gray-600">{matchResult}</p>}
+      </div>
+
+      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-semibold text-gray-900">In-stock Azan products</h2>
+        <button
+          type="button"
+          onClick={publishInStock}
+          disabled={publishingInStock}
+          className="mt-3 rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-900 disabled:opacity-50"
+        >
+          {publishingInStock ? 'Publishing in-stock products…' : 'Publish in-stock Azan products'}
+        </button>
+        {inStockPublishResult && <p role="status" className="mt-2 text-sm text-gray-600">{inStockPublishResult}</p>}
       </div>
 
       {/* Step 1 & 2 */}
