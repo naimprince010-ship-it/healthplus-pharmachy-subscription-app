@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { parseAzanWholesaleProductNumericId, prismaWhereAzanCatalogProducts } from '@/lib/integrations/azan-catalog'
@@ -441,6 +442,30 @@ export async function POST() {
   }
 }
 
+function publishedNonAzanProducts() {
+  return { deletedAt: null, isActive: true, NOT: prismaWhereAzanCatalogProducts() }
+}
+
+export async function PATCH() {
+  const session = await auth()
+  if (session?.user.role !== 'ADMIN') {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+  }
+
+  try {
+    const result = await prisma.product.updateMany({
+      where: publishedNonAzanProducts(),
+      data: { isActive: false },
+    })
+    invalidateSearchIndex()
+    revalidatePath('/', 'layout')
+    return NextResponse.json({ unpublished: result.count })
+  } catch (error) {
+    console.error('Non-Azan product unpublish failed:', error)
+    return NextResponse.json({ error: 'Could not unpublish non-Azan products' }, { status: 500 })
+  }
+}
+
 export async function GET(request: NextRequest) {
   try {
     const session = await auth()
@@ -451,8 +476,9 @@ export async function GET(request: NextRequest) {
     const categoryName = process.env.AZAN_WHOLESALE_CATEGORY || 'Azan Wholesale'
     const whereBase = prismaWhereAzanCatalogProducts()
 
-    const [total, published, draft, missingPrice] = await Promise.all([
+    const [total, publishedNonAzan, published, draft, missingPrice] = await Promise.all([
       prisma.product.count({ where: whereBase }),
+      prisma.product.count({ where: publishedNonAzanProducts() }),
       prisma.product.count({
         where: { ...whereBase, isActive: true },
       }),
@@ -514,6 +540,7 @@ export async function GET(request: NextRequest) {
         published,
         draft,
         missingPrice,
+        publishedNonAzan,
       },
       coverage,
       orderForward: {

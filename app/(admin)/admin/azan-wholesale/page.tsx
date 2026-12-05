@@ -25,6 +25,7 @@ interface AzanSummary {
   published: number
   draft: number
   missingPrice: number
+  publishedNonAzan: number
 }
 
 interface AzanCoverage {
@@ -91,6 +92,7 @@ export default function AzanWholesalePage() {
   const [summary, setSummary] = useState<AzanSummary | null>(null)
   const [coverage, setCoverage] = useState<AzanCoverage | null | undefined>(undefined)
   const [loadingSummary, setLoadingSummary] = useState(true)
+  const [unpublishing, setUnpublishing] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [marginPercent, setMarginPercent] = useState('30')
@@ -160,6 +162,23 @@ export default function AzanWholesalePage() {
   }, [unmapped, unmappedFilter])
 
   const unmappedChips = unmappedShowAll ? filteredUnmapped : filteredUnmapped.slice(0, 16)
+
+  const handleUnpublishNonAzan = async () => {
+    if (!summary?.publishedNonAzan || !confirm('Unpublish all active non-Azan products? Products can be published again from Admin.')) return
+
+    setUnpublishing(true)
+    try {
+      const response = await fetch('/api/admin/products/azan-sync', { method: 'PATCH' })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Could not unpublish non-Azan products')
+      toast.success(`Unpublished ${data.unpublished} non-Azan products`)
+      await fetchSummary()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not unpublish non-Azan products')
+    } finally {
+      setUnpublishing(false)
+    }
+  }
 
   const handleSync = async () => {
     if (!confirm('Run Azan sync? New/updated products stay in Draft until you publish.')) return
@@ -526,6 +545,23 @@ export default function AzanWholesalePage() {
             )}
           </div>
         </details>
+      )}
+
+      {summary && (
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-semibold text-gray-900">Storefront catalog</h2>
+          <p className="mt-1 text-sm text-gray-600">
+            Published non-Azan products: {summary.publishedNonAzan}
+          </p>
+          <button
+            type="button"
+            onClick={handleUnpublishNonAzan}
+            disabled={loadingSummary || unpublishing || !summary.publishedNonAzan}
+            className="mt-3 rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-900 disabled:opacity-50"
+          >
+            {unpublishing ? 'Unpublishing…' : 'Unpublish all non-Azan products'}
+          </button>
+        </div>
       )}
 
       {/* Step 1 & 2 */}
