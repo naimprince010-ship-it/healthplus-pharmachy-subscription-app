@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   stockAvailable: true,
   existingOrder: null as null | Record<string, unknown>,
   addressZoneActive: true,
+  addressLine1: 'Fixture street address',
+  addressCity: 'Dhaka',
   transactionZoneFee: 60,
 }))
 
@@ -65,6 +67,8 @@ vi.mock('@/lib/prisma', () => {
         userId: 'customer_1',
         zoneId: 'zone_1',
         phone: '+8801711111111',
+        addressLine1: h.addressLine1,
+        city: h.addressCity,
         hiddenFromCheckout: false,
         zone: {
           name: 'Dhaka',
@@ -137,6 +141,8 @@ beforeEach(() => {
   h.stockAvailable = true
   h.existingOrder = null
   h.addressZoneActive = true
+  h.addressLine1 = 'Fixture street address'
+  h.addressCity = 'Dhaka'
   h.transactionZoneFee = 60
 })
 
@@ -244,6 +250,23 @@ describe('checkout request integrity', () => {
     expect(h.orderCreates).toEqual([])
   })
 })
+describe('complete delivery address is required', () => {
+  it('rejects zone-only checkout before creating an order or reserving stock', async () => {
+    const res = await postOrder({ zoneId: 'zone_1', paymentMethod: 'COD', items: [productLine] })
+    expect(res.status).toBe(400)
+    expect(h.orderCreates).toHaveLength(0)
+    expect(h.stockClaims).toHaveLength(0)
+  })
+
+  it('rejects an existing placeholder address before creating an order or reserving stock', async () => {
+    h.addressLine1 = 'N/A'
+    const res = await postOrder({ addressId: 'addr_1', paymentMethod: 'COD', items: [productLine] })
+    expect(res.status).toBe(400)
+    expect(h.orderCreates).toHaveLength(0)
+    expect(h.stockClaims).toHaveLength(0)
+  })
+})
+
 describe('COD continues to work', () => {
   it('creates a PENDING_COD order with server-side pricing and forwards it for fulfilment', async () => {
     const res = await postOrder({ addressId: 'addr_1', paymentMethod: 'COD', items: [productLine] })

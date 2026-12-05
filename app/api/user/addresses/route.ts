@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
+import { isDeliveryAddressPart } from '@/lib/delivery-address'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 
@@ -9,9 +10,9 @@ export const dynamic = 'force-dynamic'
 const createBody = z.object({
   fullName: z.string().min(1).max(120),
   phone: z.string().min(8).max(20),
-  addressLine1: z.string().min(1).max(500),
+  addressLine1: z.string().min(1).max(500).refine(isDeliveryAddressPart, 'Enter a complete delivery address'),
   addressLine2: z.string().max(500).optional().nullable(),
-  city: z.string().min(1).max(120),
+  city: z.string().min(1).max(120).refine(isDeliveryAddressPart, 'Enter a city'),
   zoneId: z.string().min(1),
   isDefault: z.boolean().optional(),
 })

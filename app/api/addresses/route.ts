@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
+import { isDeliveryAddressPart } from '@/lib/delivery-address'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { resolveDeliveryChargeForZone } from '@/lib/delivery-charge'
@@ -10,9 +11,9 @@ export const dynamic = 'force-dynamic'
 const createAddressSchema = z.object({
   fullName: z.string().trim().min(1),
   phone: z.string().trim().min(10),
-  addressLine1: z.string().trim().min(1),
+  addressLine1: z.string().trim().min(1).refine(isDeliveryAddressPart, 'Enter a complete delivery address'),
   addressLine2: z.string().trim().optional(),
-  city: z.string().trim().min(1),
+  city: z.string().trim().min(1).refine(isDeliveryAddressPart, 'Enter a city'),
   zoneId: z.string().min(1),
   isDefault: z.boolean().optional(),
 })

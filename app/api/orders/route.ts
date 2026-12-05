@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { sendSMS, sendEmail } from '@/lib/notifications'
 import { processOrderOtp } from '@/lib/settings/server'
+import { hasFullDeliveryAddress } from '@/lib/delivery-address'
 import { resolveDeliveryChargeForZone } from '@/lib/delivery-charge'
 import { getCheckoutPricingQuote } from '@/lib/order-pricing-quote'
 import {
@@ -22,8 +23,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const createOrderSchema = z.object({
-  addressId: z.string().optional(),
-  zoneId: z.string().optional(),
+  addressId: z.string().trim().min(1),
   items: z.array(
     z.object({
       medicineId: z.string().optional(),
@@ -38,8 +38,6 @@ const createOrderSchema = z.object({
   paymentMethod: z.enum(['COD', 'ONLINE']),
   notes: z.string().optional(),
   couponCode: z.string().optional(),
-}).refine((data) => data.addressId || data.zoneId, {
-  message: 'Either addressId or zoneId must be provided',
 })
 
 export async function POST(request: NextRequest) {
@@ -84,7 +82,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const { addressId, zoneId, items, paymentMethod, notes, couponCode } =
+    const { addressId, items, paymentMethod, notes, couponCode } =
       validationResult.data
 
     // No payment gateway or settlement callback exists yet (audit P1-02); only COD is accepted.
@@ -103,62 +101,24 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    let address
-    let finalAddressId: string
-    let finalZoneId: string
-
-    if (addressId) {
-      address = await prisma.address.findUnique({
-        where: { id: addressId },
-        include: { zone: true },
-      })
-
-      if (!address) {
-        return NextResponse.json({ error: 'Invalid address' }, { status: 400 })
-      }
-      if (address.userId !== session.user.id) {
-        return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-      }
-      if (address.hiddenFromCheckout || !address.zone.isActive) {
-        return NextResponse.json({ error: 'Delivery address is unavailable' }, { status: 409 })
-      }
-      finalAddressId = addressId
-      finalZoneId = address.zoneId
-    } else if (zoneId) {
-      const zone = await prisma.zone.findUnique({
-        where: { id: zoneId },
-      })
-
-      if (!zone?.isActive) {
-        return NextResponse.json({ error: 'Invalid zone' }, { status: 400 })
-      }
-      finalZoneId = zoneId
-
-      const user = await prisma.user.findUnique({
-        where: { id: session.user.id },
-        select: { name: true, phone: true },
-      })
-
-      if (!user) {
-        return NextResponse.json({ error: 'User not found' }, { status: 400 })
-      }
-
-      address = await prisma.address.create({
-        data: {
-          userId: session.user.id,
-          fullName: user.name,
-          phone: user.phone,
-          addressLine1: 'N/A',
-          city: 'N/A',
-          zoneId: zoneId,
-          isDefault: false,
-        },
-        include: { zone: true },
-      })
-      finalAddressId = address.id
-    } else {
-      return NextResponse.json({ error: 'Address or zone required' }, { status: 400 })
+    const address = await prisma.address.findUnique({
+      where: { id: addressId },
+      include: { zone: true },
+    })
+    if (!address) {
+      return NextResponse.json({ error: 'Invalid address' }, { status: 400 })
     }
+    if (address.userId !== session.user.id) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+    if (address.hiddenFromCheckout || !address.zone.isActive) {
+      return NextResponse.json({ error: 'Delivery address is unavailable' }, { status: 409 })
+    }
+    if (!hasFullDeliveryAddress(address)) {
+      return NextResponse.json({ error: 'অর্ডার করতে পূর্ণ ডেলিভারি ঠিকানা ও শহর লিখুন।' }, { status: 400 })
+    }
+    const finalAddressId = address.id
+    const finalZoneId = address.zoneId
 
     const quote = await getCheckoutPricingQuote({
       userId: session.user.id,
