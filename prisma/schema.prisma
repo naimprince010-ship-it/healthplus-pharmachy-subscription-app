@@ -387,6 +387,19 @@ model Product {
   cooccurrenceAsAnchor  ProductCooccurrence[] @relation("CooccurrenceAnchor")
   cooccurrenceAsRelated ProductCooccurrence[] @relation("CooccurrenceRelated")
   productInteractionLogs ProductInteractionLog[]
+  contentDraft ProductContentDraft?
+}
+
+// Unpublished editorial copy for an existing catalog item.
+model ProductContentDraft {
+  productId      String  @id
+  product        Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sourceHash     String
+  sourceNotes    String
+  description    String
+  seoTitle       String
+  seoDescription String
+  revision       Int     @default(1)
 }
 
 // Precomputed item–item co-purchase counts (same order) for cart suggestions; rebuilt by cron.

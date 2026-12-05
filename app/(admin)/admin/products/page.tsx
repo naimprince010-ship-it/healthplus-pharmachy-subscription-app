@@ -389,6 +389,9 @@ export default function ProductsPage() {
 
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
+          <Link href="/admin/products/content" className="rounded-full border border-teal-600 px-3 py-1.5 text-sm font-semibold text-teal-800 hover:bg-teal-50">
+            বিবরণ খালি
+          </Link>
           <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">View:</span>
           <button
             type="button"
