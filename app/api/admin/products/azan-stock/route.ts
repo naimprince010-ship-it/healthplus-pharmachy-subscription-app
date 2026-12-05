@@ -6,7 +6,7 @@ import { invalidateSearchIndex } from '@/lib/search-index'
 
 export const maxDuration = 120
 
-type SupplierRow = { id?: number; sku?: string; stock?: number }
+type SupplierRow = { id?: number; sku?: string; stock?: number; pictures?: unknown }
 type CatalogPage = { data?: SupplierRow[]; meta?: { total: number; last_page: number } }
 
 async function readCatalog() {
@@ -56,14 +56,31 @@ async function readCatalog() {
 }
 
 export async function GET() {
-  return reconcile(true)
+  return reconcile('report')
 }
 
 export async function POST() {
-  return reconcile(false)
+  return reconcile('stock')
 }
 
-async function reconcile(reportOnly: boolean) {
+export async function PATCH() {
+  return reconcile('images')
+}
+
+function getCatalogImage(pictures: unknown): string | undefined {
+  if (!Array.isArray(pictures)) return
+  return pictures.find((picture): picture is string => {
+    if (typeof picture !== 'string') return false
+    try {
+      const url = new URL(picture)
+      return url.origin === 'https://cdn.azanwholesale.com' && url.pathname.startsWith('/live/public/products/')
+    } catch {
+      return false
+    }
+  })
+}
+
+async function reconcile(mode: 'report' | 'stock' | 'images') {
   const session = await auth()
   if (session?.user.role !== 'ADMIN') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
@@ -80,13 +97,25 @@ async function reconcile(reportOnly: boolean) {
 
     const products = await prisma.product.findMany({
       where: { deletedAt: null, isActive: true, OR: [{ supplierProductId: { not: null } }, { supplierSku: { not: null } }] },
-      select: { id: true, name: true, slug: true, supplierProductId: true, supplierSku: true, stockQuantity: true, inStock: true },
+      select: { id: true, name: true, slug: true, supplierProductId: true, supplierSku: true, stockQuantity: true, inStock: true, imageUrl: true },
     })
     const adjustments: { id: string; stock: number }[] = []
+    const imageUpdates: { id: string; image: string; previous: string | null }[] = []
+    let missingImages = 0
     const unmatched = []
     for (const product of products) {
       const sku = product.supplierSku?.trim()
       const item = product.supplierProductId != null ? byId.get(product.supplierProductId) : bySku.get(sku ?? '')
+      if (mode === 'images') {
+        const current = product.imageUrl
+        if (current?.trim() && !/^https?:\/\/euadmin\.eurasiasupplies\.com\//i.test(current)) continue
+        const image = item && (!sku || String(item.sku ?? '').trim() === sku)
+          ? getCatalogImage(item.pictures)
+          : undefined
+        if (image) imageUpdates.push({ id: product.id, image, previous: current })
+        else missingImages++
+        continue
+      }
       const reason = !item
         ? product.supplierProductId != null
           ? 'Supplier product ID missing'
@@ -106,7 +135,22 @@ async function reconcile(reportOnly: boolean) {
       }
     }
 
-    if (reportOnly) return NextResponse.json({ checked: products.length, unmatched })
+    if (mode === 'images') {
+      const updated = await prisma.$executeRaw`
+        UPDATE "Product" AS product
+        SET "imageUrl" = supplier.image, "updatedAt" = CURRENT_TIMESTAMP
+        FROM jsonb_to_recordset(${JSON.stringify(imageUpdates)}::jsonb) AS supplier(id text, image text, previous text)
+        WHERE product.id = supplier.id
+          AND product."deletedAt" IS NULL
+          AND product."isActive"
+          AND product."imageUrl" IS NOT DISTINCT FROM supplier.previous
+      `
+      invalidateSearchIndex()
+      revalidatePath('/', 'layout')
+      return NextResponse.json({ checked: products.length, unmatched: missingImages, updated })
+    }
+
+    if (mode === 'report') return NextResponse.json({ checked: products.length, unmatched })
 
     const changed = await prisma.$queryRaw<{ stockQuantity: number }[]>`
       UPDATE "Product" AS product
@@ -127,8 +171,9 @@ async function reconcile(reportOnly: boolean) {
     revalidatePath('/', 'layout')
     return NextResponse.json({ checked: products.length, unmatched: unmatched.length, updated, outOfStock })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Azan stock reconciliation failed'
-    console.error('Azan stock reconciliation failed:', message)
+    const operation = mode === 'images' ? 'Azan image refresh' : 'Azan stock reconciliation'
+    const message = error instanceof Error ? error.message : `${operation} failed`
+    console.error(operation + ' failed:', message)
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }
