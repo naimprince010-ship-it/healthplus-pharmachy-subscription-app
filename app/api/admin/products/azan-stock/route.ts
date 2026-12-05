@@ -74,7 +74,7 @@ export async function POST() {
       where: { deletedAt: null, isActive: true, OR: [{ supplierProductId: { not: null } }, { supplierSku: { not: null } }] },
       select: { id: true, supplierProductId: true, supplierSku: true, stockQuantity: true, inStock: true },
     })
-    const byStock = new Map<number, string[]>()
+    const adjustments: { id: string; stock: number }[] = []
     let unmatched = 0
     for (const product of products) {
       const sku = product.supplierSku?.trim()
@@ -85,30 +85,24 @@ export async function POST() {
       }
 
       if (product.stockQuantity > item.stock || (item.stock === 0 && product.inStock)) {
-        const ids = byStock.get(item.stock) ?? []
-        ids.push(product.id)
-        byStock.set(item.stock, ids)
+        adjustments.push({ id: product.id, stock: item.stock })
       }
     }
 
-    const { updated, outOfStock } = await prisma.$transaction(async (tx) => {
-      let updated = 0
-      let outOfStock = 0
-      for (const [stock, ids] of byStock) {
-        const result = await tx.product.updateMany({
-          where: {
-            id: { in: ids },
-            deletedAt: null,
-            isActive: true,
-            OR: stock === 0 ? [{ stockQuantity: { gt: 0 } }, { inStock: true }] : [{ stockQuantity: { gt: stock } }],
-          },
-          data: { stockQuantity: stock, ...(stock === 0 ? { inStock: false } : {}) },
-        })
-        updated += result.count
-        if (stock === 0) outOfStock += result.count
-      }
-      return { updated, outOfStock }
-    }, { timeout: 30000 })
+    const changed = await prisma.$queryRaw<{ stockQuantity: number }[]>`
+      UPDATE "Product" AS product
+      SET "stockQuantity" = supplier.stock,
+          "inStock" = CASE WHEN supplier.stock = 0 THEN false ELSE product."inStock" END,
+          "updatedAt" = CURRENT_TIMESTAMP
+      FROM jsonb_to_recordset(${JSON.stringify(adjustments)}::jsonb) AS supplier(id text, stock integer)
+      WHERE product.id = supplier.id
+        AND product."deletedAt" IS NULL
+        AND product."isActive"
+        AND (product."stockQuantity" > supplier.stock OR (supplier.stock = 0 AND product."inStock"))
+      RETURNING product."stockQuantity"
+    `
+    const updated = changed.length
+    const outOfStock = changed.filter(product => product.stockQuantity === 0).length
 
     invalidateSearchIndex()
     revalidatePath('/', 'layout')
