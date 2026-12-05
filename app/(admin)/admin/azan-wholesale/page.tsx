@@ -93,6 +93,8 @@ export default function AzanWholesalePage() {
   const [coverage, setCoverage] = useState<AzanCoverage | null | undefined>(undefined)
   const [loadingSummary, setLoadingSummary] = useState(true)
   const [unpublishing, setUnpublishing] = useState(false)
+  const [reconcilingStock, setReconcilingStock] = useState(false)
+  const [stockResult, setStockResult] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [marginPercent, setMarginPercent] = useState('30')
@@ -177,6 +179,22 @@ export default function AzanWholesalePage() {
       toast.error(error instanceof Error ? error.message : 'Could not unpublish non-Azan products')
     } finally {
       setUnpublishing(false)
+    }
+  }
+
+  const reconcileStock = async () => {
+    if (!confirm('Lower published Azan stock where the supplier reports a smaller quantity?')) return
+    setReconcilingStock(true)
+    setStockResult(null)
+    try {
+      const response = await fetch('/api/admin/products/azan-stock', { method: 'POST' })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Stock reconciliation failed')
+      setStockResult(`Checked ${data.checked} products. Updated ${data.updated}, including ${data.outOfStock} now out of stock. ${data.unmatched} could not be matched.`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Stock reconciliation failed')
+    } finally {
+      setReconcilingStock(false)
     }
   }
 
@@ -563,6 +581,20 @@ export default function AzanWholesalePage() {
           </button>
         </div>
       )}
+
+      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-semibold text-gray-900">Azan stock</h2>
+        <p className="mt-1 text-sm text-gray-600">Lower published Azan quantities to match supplier availability.</p>
+        <button
+          type="button"
+          onClick={reconcileStock}
+          disabled={reconcilingStock}
+          className="mt-3 rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-900 disabled:opacity-50"
+        >
+          {reconcilingStock ? 'Checking Azan stock…' : 'Reconcile Azan stock'}
+        </button>
+        {stockResult && <p role="status" className="mt-2 text-sm text-gray-600">{stockResult}</p>}
+      </div>
 
       {/* Step 1 & 2 */}
       <div className="grid gap-6 md:grid-cols-2">
