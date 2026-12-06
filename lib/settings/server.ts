@@ -255,9 +255,12 @@ export async function getGdprSettingsServer(): Promise<GdprSettings> {
     if (!setting) {
       return DEFAULT_GDPR_SETTINGS
     }
+    const saved = setting.value as Partial<GdprSettings>
     return {
       ...DEFAULT_GDPR_SETTINGS,
-      ...(setting.value as Partial<GdprSettings>),
+      ...saved,
+      cookieBannerText: (saved.cookieBannerText ?? DEFAULT_GDPR_SETTINGS.cookieBannerText)
+        .replace(/\bHealthPlus(?: Pharmacy)?\b/gi, 'Halalzi'),
     }
   } catch (error) {
     console.error('[Settings] Failed to fetch GDPR settings:', error)

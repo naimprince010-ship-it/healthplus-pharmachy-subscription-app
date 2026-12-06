@@ -186,7 +186,7 @@ export function AdminSidebar({ isOpen, onClose }: AdminSidebarProps) {
           {/* Footer */}
           <div className="border-t border-gray-200 p-4">
             <p className="text-xs text-gray-500">
-              HealthPlus Admin Panel
+              Halalzi Admin Panel
             </p>
           </div>
         </div>

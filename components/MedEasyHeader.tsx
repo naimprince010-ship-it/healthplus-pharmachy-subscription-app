@@ -23,6 +23,11 @@ import {
 } from "@/lib/site-features";
 import { trackWhatsAppClick } from "@/lib/trackEvent";
 import { getStorefrontImageUrl } from "@/lib/image-url";
+import {
+  rememberDeliveryZone,
+  useDeliveryZonePreference,
+  type DeliveryZonePreference,
+} from "@/lib/delivery-zone-preference";
 
 interface SearchSuggestion {
   id: string;
@@ -42,7 +47,7 @@ interface MedEasyHeaderProps {
 }
 
 export function MedEasyHeader({
-  storeName = "HealthPlus",
+  storeName = "Halalzi",
   freeDeliveryThreshold = null,
   whatsappNumber = "",
 }: MedEasyHeaderProps) {
@@ -51,6 +56,58 @@ export function MedEasyHeader({
   const { data: session } = useSession();
   const { itemCount, total, isInitialized, openDrawer } = useCart();
   const { openModal } = useAuthModal();
+  const deliveryPreference = useDeliveryZonePreference();
+  const userId = session?.user?.id;
+  const [savedDelivery, setSavedDelivery] = useState<{
+    userId: string;
+    zone: DeliveryZonePreference | null;
+  } | null>(null);
+  const [deliveryZones, setDeliveryZones] = useState<DeliveryZonePreference[]>([]);
+  const [deliveryZoneId, setDeliveryZoneId] = useState("");
+  const [deliveryStatus, setDeliveryStatus] = useState<"loading" | "ready" | "error">("loading");
+  const deliveryDialog = useRef<HTMLDialogElement>(null);
+  const deliveryRequest = useRef<AbortController | null>(null);
+  const deliveryZone = deliveryPreference ?? (savedDelivery?.userId === userId ? savedDelivery?.zone : null);
+  const deliveryLabel = deliveryZone ? `ডেলিভারি: ${deliveryZone.name}` : "ডেলিভারি এলাকা বাছুন";
+  const hasDeliveryPreference = Boolean(deliveryPreference);
+
+  useEffect(() => {
+    if (!userId || hasDeliveryPreference) return;
+    const request = new AbortController();
+    void fetch("/api/user/addresses", { signal: request.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const { addresses } = await response.json() as {
+          addresses: { isDefault: boolean; zone: DeliveryZonePreference }[];
+        };
+        if (!request.signal.aborted) {
+          setSavedDelivery({ userId, zone: addresses.find((address) => address.isDefault)?.zone ?? null });
+        }
+      })
+      .catch(() => {});
+    return () => request.abort();
+  }, [userId, hasDeliveryPreference]);
+
+  async function openDeliveryPicker() {
+    deliveryRequest.current?.abort();
+    const request = new AbortController();
+    deliveryRequest.current = request;
+    setDeliveryZoneId(deliveryZone?.id ?? "");
+    setDeliveryStatus("loading");
+    deliveryDialog.current?.showModal();
+
+    try {
+      const response = await fetch("/api/zones", { signal: request.signal });
+      if (!response.ok) throw new Error("Failed to load delivery zones");
+      const { zones } = await response.json() as { zones: DeliveryZonePreference[] };
+      if (!request.signal.aborted) {
+        setDeliveryZones(zones);
+        setDeliveryStatus("ready");
+      }
+    } catch {
+      if (!request.signal.aborted) setDeliveryStatus("error");
+    }
+  }
 
   // Hide header on mobile for checkout, cart, order-success, and order tracking pages (they have their own headers)
   const hideOnMobile =
@@ -194,11 +251,19 @@ export function MedEasyHeader({
       <header
         className={`sticky top-0 z-50 w-full bg-[#0B4F4A] shadow-sm md:bg-white ${hideOnMobile ? "hidden lg:block" : ""}`}
       >
-        <div className="hidden bg-[#0B4F4A] text-[13px] text-white lg:block">
+        <div className="hidden bg-[#0B4F4A] text-[13px] text-white md:block">
           <div
             className={`${headerContainer} grid h-9 grid-cols-3 items-center`}
           >
-            <span>ডেলিভারি: ঢাকা</span>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={openDeliveryPicker}
+              className="inline-flex min-h-9 min-w-0 items-center gap-1 justify-self-start hover:underline"
+            >
+              <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
+              <span className="truncate">{deliveryLabel}</span>
+            </button>
             <div
               className="flex min-w-0 items-center justify-center gap-2 text-center"
               aria-live="polite"
@@ -241,10 +306,15 @@ export function MedEasyHeader({
                   Halalzi.com
                 </strong>
               </Link>
-              <span className="flex items-center gap-1 text-[11px] text-teal-50">
-                <MapPin className="h-3 w-3" />
-                ডেলিভারি: ঢাকা
-              </span>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={openDeliveryPicker}
+                className="flex min-h-11 items-center gap-1 text-left text-[11px] leading-tight text-teal-50"
+              >
+                <MapPin aria-hidden="true" className="size-3 shrink-0" />
+                {deliveryLabel}
+              </button>
             </div>
             {cleanWhatsApp && (
               <a
@@ -623,6 +693,64 @@ export function MedEasyHeader({
       )}
 
       {/* Cart Drawer */}
+      <dialog
+        ref={deliveryDialog}
+        onClose={() => deliveryRequest.current?.abort()}
+        aria-labelledby="delivery-zone-title"
+        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-white p-5 text-gray-900 shadow-xl backdrop:bg-black/50"
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const zone = deliveryZones.find(({ id }) => id === deliveryZoneId);
+            if (deliveryStatus !== "ready" || !zone) return;
+            rememberDeliveryZone(zone);
+            deliveryDialog.current?.close();
+          }}
+        >
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 id="delivery-zone-title" className="text-lg font-semibold">
+              ডেলিভারি এলাকা বাছুন
+            </h2>
+            <button
+              type="button"
+              aria-label="বন্ধ করুন"
+              onClick={() => deliveryDialog.current?.close()}
+              className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-gray-100"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+          {deliveryStatus === "ready" && deliveryZones.length > 0 ? (
+            <>
+              <label htmlFor="header-delivery-zone" className="mb-1 block text-sm font-medium">
+                ডেলিভারি জোন
+              </label>
+              <select
+                id="header-delivery-zone"
+                value={deliveryZoneId}
+                onChange={(event) => setDeliveryZoneId(event.target.value)}
+                className="min-h-11 w-full rounded-lg border border-gray-300 px-3 text-base"
+                required
+              >
+                <option value="">এলাকা নির্বাচন করুন</option>
+                {deliveryZones.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              </select>
+              <button type="submit" className="mt-4 min-h-11 w-full rounded-lg bg-teal-700 px-4 font-semibold text-white">
+                এলাকা সংরক্ষণ করুন
+              </button>
+            </>
+          ) : (
+            <p role="status" className="text-sm text-gray-600">
+              {deliveryStatus === "loading"
+                ? "ডেলিভারি এলাকা লোড হচ্ছে…"
+                : deliveryStatus === "error"
+                  ? "ডেলিভারি এলাকা লোড হয়নি। বন্ধ করে আবার চেষ্টা করুন।"
+                  : "এখন কোনো ডেলিভারি এলাকা পাওয়া যাচ্ছে না।"}
+            </p>
+          )}
+        </form>
+      </dialog>
       <CartDrawer freeDeliveryThreshold={freeDeliveryThreshold} />
     </>
   );

@@ -41,7 +41,7 @@ export async function generateMetadata({
     `${medicine.name} — order online from Halalzi.`
 
   return {
-    title: medicine.seoTitle || `${medicine.name} - HealthPlus`,
+    title: medicine.seoTitle || `${medicine.name} - Halalzi`,
     description: medicine.seoDescription || medicine.description || undefined,
     keywords: medicine.seoKeywords || undefined,
     alternates: {

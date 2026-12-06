@@ -23,6 +23,7 @@ import {
   type GA4Item,
 } from "@/lib/trackEvent";
 import { MAIN_CONTAINER } from "@/lib/layout";
+import { rememberDeliveryZone } from "@/lib/delivery-zone-preference";
 
 interface Zone {
   id: string;
@@ -155,9 +156,6 @@ export default function CheckoutPage() {
       .then((data) => {
         if (data.zones) {
           setZones(data.zones);
-          if (data.zones.length > 0) {
-            setSelectedZone(data.zones[0].id);
-          }
         }
       })
       .catch((err) => console.error("Failed to fetch zones:", err));
@@ -225,13 +223,17 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!selectedSavedAddressId) return;
     const a = addresses.find((x) => x.id === selectedSavedAddressId);
-    if (a) setSelectedZone(a.zoneId);
+    if (a) {
+      setSelectedZone(a.zoneId);
+      rememberDeliveryZone(a.zone);
+    }
   }, [selectedSavedAddressId, addresses]);
 
   const handleDivisionChange = async (divisionId: string) => {
     setSelectedDivisionId(divisionId);
     setSelectedDistrictId("");
     setSelectedUpazilaId("");
+    setSelectedZone("");
     setUpazilas([]);
     if (!divisionId) {
       setDistricts([]);
@@ -247,6 +249,7 @@ export default function CheckoutPage() {
   const handleDistrictChange = async (districtId: string) => {
     setSelectedDistrictId(districtId);
     setSelectedUpazilaId("");
+    setSelectedZone("");
     if (!districtId) {
       setUpazilas([]);
       return;
@@ -287,6 +290,7 @@ export default function CheckoutPage() {
   const resetAddressForm = () => {
     setAddressForm({ fullName: "", phone: "", addressLine1: "", city: "" });
     setEditingAddressId(null);
+    setSelectedZone("");
   };
 
   const handleSaveAddress = async () => {
@@ -502,7 +506,8 @@ export default function CheckoutPage() {
     }
   };
 
-  const selectedZoneData = zones.find((z) => z.id === selectedZone);
+  const savedZoneId = addresses.find((address) => address.id === selectedSavedAddressId)?.zoneId;
+  const selectedZoneData = zones.find((z) => z.id === (savedZoneId ?? selectedZone));
   const selectedDistrictName = districts.find(
     (d) => d.id === selectedDistrictId,
   )?.name;

@@ -32,8 +32,8 @@ export async function generateMetadata({ params }: ManufacturerPageProps): Promi
   }
 
   return {
-    title: `${manufacturer.name} - HealthPlus`,
-    description: manufacturer.description || `Browse products from ${manufacturer.name} at HealthPlus`,
+    title: `${manufacturer.name} - Halalzi`,
+    description: manufacturer.description || `Browse products from ${manufacturer.name} at Halalzi`,
   }
 }
 
