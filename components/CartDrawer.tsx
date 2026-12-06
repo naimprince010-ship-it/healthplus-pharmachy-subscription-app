@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { X, ShoppingBag, Truck, Gift, Zap } from "lucide-react";
+import { X, ShoppingBag, Truck, Gift, Zap, ChevronDown } from "lucide-react";
 import { useCart, type CartItem } from "@/contexts/CartContext";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { getStorefrontImageUrl } from "@/lib/image-url";
@@ -227,7 +227,7 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
         )}
 
         {/* Line items */}
-        <div className="min-h-0 flex-1 overflow-y-auto py-2">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
           {items.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-gray-500">
               <ShoppingBag className="mb-4 h-16 w-16 opacity-20" />
@@ -266,10 +266,10 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
                   <Image
                     src={item.image}
                     alt={item.name}
-                    width={52}
-                    height={52}
+                    width={64}
+                    height={64}
                     unoptimized
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-contain"
                   />
                 ) : (
                   <span
@@ -284,12 +284,12 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
                   <Link
                     href={productLink}
                     onClick={closeDrawer}
-                    className="block truncate text-[13px] font-medium text-gray-900 hover:text-[#0F6E56]"
+                    className="block [overflow-wrap:anywhere] text-sm font-medium leading-snug text-gray-900 hover:text-[#0F6E56]"
                   >
                     {item.name}
                   </Link>
                 ) : (
-                  <p className="truncate text-[13px] font-medium text-gray-900">
+                  <p className="[overflow-wrap:anywhere] text-sm font-medium leading-snug text-gray-900">
                     {item.name}
                   </p>
                 );
@@ -297,25 +297,25 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
                 return (
                   <div
                     key={itemId}
-                    className={`flex items-center gap-3 px-5 py-3 ${!isLast ? "border-b border-gray-200/80" : ""}`}
+                    className={`grid grid-cols-[4rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-5 py-3 ${!isLast ? "border-b border-gray-200/80" : ""}`}
                   >
                     {productLink ? (
                       <Link
                         href={productLink}
                         onClick={closeDrawer}
-                        className={`relative flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] ${thumb}`}
+                        className={`relative row-span-2 flex size-16 items-center justify-center overflow-hidden rounded-[10px] ${thumb}`}
                       >
                         {thumbInner}
                       </Link>
                     ) : (
                       <div
-                        className={`relative flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] ${thumb}`}
+                        className={`relative row-span-2 flex size-16 items-center justify-center overflow-hidden rounded-[10px] ${thumb}`}
                       >
                         {thumbInner}
                       </div>
                     )}
 
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0">
                       {titleEl}
                       {item.category ? (
                         <span
@@ -324,38 +324,37 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
                           {item.category}
                         </span>
                       ) : null}
-                      <p
-                        className="mt-1 text-[14px] font-medium"
-                        style={{ color: CHECKOUT_GREEN }}
-                      >
-                        {formatPriceBn(item.price)}
-                      </p>
                     </div>
 
-                    <div className="flex h-7 shrink-0 items-stretch overflow-hidden rounded-md border border-gray-200">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateQuantity(itemId, item.quantity - 1)
-                        }
-                        className="flex w-7 items-center justify-center bg-gray-50 text-sm text-gray-900 hover:bg-gray-100"
-                        aria-label="পরিমাণ কমান"
-                      >
-                        −
-                      </button>
-                      <span className="flex w-7 items-center justify-center text-[13px] font-medium text-gray-900">
-                        {item.quantity.toLocaleString("bn-BD")}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateQuantity(itemId, item.quantity + 1)
-                        }
-                        className="flex w-7 items-center justify-center bg-gray-50 text-sm text-gray-900 hover:bg-gray-100"
-                        aria-label="পরিমাণ বাড়ান"
-                      >
-                        +
-                      </button>
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <p className="text-sm font-medium text-[#0F6E56]">
+                        {formatPriceBn(item.price)}
+                      </p>
+                      <div className="flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border border-gray-200">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateQuantity(itemId, item.quantity - 1)
+                          }
+                          className="flex w-7 items-center justify-center bg-gray-50 text-sm text-gray-900 hover:bg-gray-100"
+                          aria-label="পরিমাণ কমান"
+                        >
+                          −
+                        </button>
+                        <span className="flex w-7 items-center justify-center text-[13px] font-medium text-gray-900">
+                          {item.quantity.toLocaleString("bn-BD")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateQuantity(itemId, item.quantity + 1)
+                          }
+                          className="flex w-7 items-center justify-center bg-gray-50 text-sm text-gray-900 hover:bg-gray-100"
+                          aria-label="পরিমাণ বাড়ান"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -363,14 +362,15 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
 
               {/* Best Sellers Upsell */}
               {bestSellers.length > 0 && (
-                <div className="mt-2 border-t border-dashed border-gray-200 px-5 pt-4 pb-2">
-                  <div className="mb-3 flex items-center gap-1.5">
-                    <Zap className="h-3.5 w-3.5 text-orange-500" />
+                <details className="group mt-2 border-t border-gray-200 px-5">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+                    <Zap aria-hidden="true" className="h-3.5 w-3.5 text-orange-500" />
                     <span className="text-xs font-bold text-gray-700">
-                      সাথে নিন — Best Sellers
+                      সাথে নিতে পারেন
                     </span>
-                  </div>
-                  <div className="flex flex-col gap-2">
+                    <ChevronDown aria-hidden="true" className="ml-auto size-4 text-gray-500 group-open:rotate-180" />
+                  </summary>
+                  <div className="flex flex-col gap-2 pb-2">
                     {bestSellers.map((p) => {
                       const price =
                         p.discountPercentage && p.mrp
@@ -409,7 +409,7 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
                             )}
                           </Link>
                           <div className="min-w-0 flex-1">
-                            <p className="line-clamp-1 text-[12px] font-medium text-gray-800">
+                            <p className="[overflow-wrap:anywhere] text-xs font-medium text-gray-800">
                               {p.name}
                             </p>
                             <div className="flex items-baseline gap-1 mt-0.5">
@@ -450,7 +450,7 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
                       );
                     })}
                   </div>
-                </div>
+                </details>
               )}
             </>
           )}
