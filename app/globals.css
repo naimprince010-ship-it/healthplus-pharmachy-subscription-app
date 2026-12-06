@@ -42,6 +42,11 @@ body {
   -webkit-touch-callout: none;
 }
 
+html:has(.product-image-dialog:modal) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 h1,
 h2,
 h3,
