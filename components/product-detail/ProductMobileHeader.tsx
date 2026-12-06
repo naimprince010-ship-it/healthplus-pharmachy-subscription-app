@@ -16,7 +16,7 @@ export function ProductMobileHeader({
   const router = useRouter();
   const { itemCount, openDrawer } = useCart();
   return (
-    <header className="sticky top-0 z-40 flex h-14 items-center gap-1 border-b bg-white px-2 lg:hidden">
+    <header className="sticky top-0 z-40 flex h-14 items-center gap-1 border-b border-slate-200 bg-white px-2 text-slate-900 lg:hidden">
       <button
         type="button"
         onClick={() => router.back()}

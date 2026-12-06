@@ -1,7 +1,7 @@
 {
-  "name": "Halalzi - HealthPlus Pharmacy",
+  "name": "Halalzi",
   "short_name": "Halalzi",
-  "description": "Affordable medicine subscriptions with 100 BDT membership and 10% discount on all medicines",
+  "description": "Shop authentic cosmetics, groceries, and everyday essentials in Bangladesh.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

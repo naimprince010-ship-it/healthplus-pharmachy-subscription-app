@@ -190,7 +190,7 @@ export const gdprSettingsSchema = z.object({
 // ============================================
 
 export const DEFAULT_BASIC_SETTINGS: BasicSettings = {
-  storeName: 'HealthPlus Pharmacy',
+  storeName: 'Halalzi',
   storePhone: '',
   storeEmail: '',
   storeAddress: '',
@@ -258,7 +258,7 @@ export const DEFAULT_GA4_SETTINGS: GA4Settings = {
 
 export const DEFAULT_GDPR_SETTINGS: GdprSettings = {
   cookieBannerEnabled: true,
-  cookieBannerText: 'We use cookies to improve your experience on HealthPlus.',
+  cookieBannerText: 'We use cookies to improve your experience on Halalzi.',
   requireConsentForTracking: true,
 }
 

@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   return {
-    title: `${page.title} | HealthPlus`,
+    title: `${page.title} | Halalzi`,
   }
 }
 
