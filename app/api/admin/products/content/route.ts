@@ -5,7 +5,8 @@ import { prisma } from '@/lib/prisma'
 import { requireAdmin } from '@/lib/requireAdmin'
 import { isOpenAIConfigured } from '@/lib/openai'
 import { invalidateSearchIndex } from '@/lib/search-index'
-import { contentSelect, copySchema, generateCatalogCopy, sourceHash } from '@/lib/catalog-content'
+import { CatalogDraftOutputError, contentSelect, copySchema, generateCatalogCopy, sourceHash } from '@/lib/catalog-content'
+import OpenAI from 'openai'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -57,8 +58,27 @@ export async function POST(request: Request) {
   let copy
   try {
     copy = await generateCatalogCopy(product, notes)
-  } catch {
-    return fail('AI খসড়া তৈরি করতে পারেনি। আবার চেষ্টা করুন।', 502)
+  } catch (error) {
+    if (error instanceof CatalogDraftOutputError) {
+      console.warn('Catalog draft has no usable model output', { productId: id })
+      return fail('এই পণ্যের জন্য AI ব্যবহারযোগ্য লেখা দেয়নি। পণ্যের যাচাই করা তথ্য যোগ করে আবার চেষ্টা করুন।', 422)
+    }
+    const provider = error instanceof OpenAI.APIError ? error : undefined
+    const status = provider?.status
+    const code = provider?.code
+    console.error('Catalog draft generation failed', { productId: id, status, code, requestId: provider?.requestID })
+    if (status === 429) {
+      if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') {
+        return fail('AI সেবার কোটা শেষ হয়েছে। OpenAI অ্যাকাউন্টের বিলিং ও ব্যবহারসীমা দেখুন।', 429)
+      }
+      const retryAfter = provider?.headers?.get('retry-after') || '20'
+      return Response.json({ error: 'AI সেবায় সাময়িক অনুরোধসীমা পৌঁছেছে। কিছুক্ষণ পর আবার চেষ্টা করুন।' },
+        { status: 429, headers: { 'Retry-After': retryAfter } })
+    }
+    if (status === 401 || status === 403 || code === 'model_not_found') {
+      return fail('AI সেবায় অ্যাক্সেস পাওয়া যায়নি। API key ও মডেলের অনুমতি দেখুন।', 503)
+    }
+    return fail('AI সেবা থেকে খসড়া পাওয়া যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।', 502)
   }
   const hash = sourceHash(product)
   try {
