@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
+import { CatalogRequestError, requestCatalogDraft, shouldPauseDraftBatch } from '@/lib/catalog-draft-request'
 
 type Copy = { description: string; seoTitle: string; seoDescription: string }
 type ReviewAction = 'save' | 'publish' | 'discard'
@@ -24,7 +25,11 @@ const primary = 'rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white
 async function submit(method: string, body: object) {
   const response = await fetch(endpoint, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const result = await response.json().catch(() => null)
-  if (!response.ok || !result) throw new Error(result?.error || 'অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।')
+  if (!response.ok || !result) {
+    const message = response.status === 401 || response.status === 403
+      ? 'অ্যাডমিন হিসেবে আবার সাইন ইন করুন।' : result?.error || 'অনুরোধ সম্পন্ন হয়নি। আবার চেষ্টা করুন।'
+    throw new CatalogRequestError(message, response.status, response.headers.get('Retry-After'))
+  }
   return result
 }
 
@@ -141,23 +146,36 @@ export default function ProductContentPage() {
     setPublishFailures([])
     const failed: Record<string, string> = {}
     const failures: string[] = []
+    let pending: string[] = []
+    let pauseReason = ''
     let ready = 0
     for (const [index, row] of batch.entries()) {
       setProgress((index + 1) + ' / ' + batch.length)
       try {
         if (review) await submitReview(row, 'publish')
-        else await submit('POST', { id: row.id, notes: notes[row.id] || '' })
+        else await requestCatalogDraft(
+          () => submit('POST', { id: row.id, notes: notes[row.id] || '' }),
+          seconds => setProgress(`${index + 1} / ${batch.length}। অনুরোধসীমার জন্য ${seconds} সেকেন্ড অপেক্ষা করা হচ্ছে`),
+        )
         ready++
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'অনুরোধ সম্পন্ন হয়নি।'
+        const message = error instanceof TypeError ? 'সার্ভারের সঙ্গে সংযোগ বিচ্ছিন্ন হয়েছে।' :
+          error instanceof Error ? error.message : 'অনুরোধ সম্পন্ন হয়নি।'
         failed[row.id] = message
         if (review) failures.push(row.name + ' — ' + message)
+        else if (shouldPauseDraftBatch(error)) {
+          pending = batch.slice(index + 1).map(item => item.id)
+          pauseReason = message
+          break
+        }
       }
     }
     setErrors(review ? {} : failed)
     setPublishFailures(failures)
-    setSelected(review ? [] : Object.keys(failed))
-    setSummary(ready + (review ? 'টি খসড়া প্রকাশিত হয়েছে।' : 'টি খসড়া পর্যালোচনার জন্য প্রস্তুত।') + ' ব্যর্থ ' + Object.keys(failed).length + 'টি।')
+    setSelected(review ? [] : [...Object.keys(failed), ...pending])
+    setSummary(ready + (review ? 'টি খসড়া প্রকাশিত হয়েছে।' : 'টি খসড়া পর্যালোচনার জন্য প্রস্তুত।') +
+      ' ব্যর্থ ' + Object.keys(failed).length + 'টি।' +
+      (pauseReason ? ` ${pauseReason} বাকি ${pending.length}টি পণ্যে চেষ্টা করা হয়নি।` : ''))
     setProgress('')
     setRefresh(n => n + 1)
   }
