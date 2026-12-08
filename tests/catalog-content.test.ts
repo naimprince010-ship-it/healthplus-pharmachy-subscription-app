@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET, PATCH, POST } from '@/app/api/admin/products/content/route'
-import { sourceHash } from '@/lib/catalog-content'
+import { detailedSourceHash, sourceHash } from '@/lib/catalog-content'
+import { POST as generateSingle } from '@/app/api/ai/product-helper/route'
+import { NextRequest } from 'next/server'
 import OpenAI from 'openai'
 import { CatalogRequestError, requestCatalogDraft, shouldPauseDraftBatch } from '@/lib/catalog-draft-request'
 
@@ -107,7 +109,7 @@ describe('catalog content', () => {
   it('saves review edits against their revision only', async () => {
     mocks.editDraft.mockResolvedValue({ count: 0 })
     expect((await PATCH(request({ id: 'p', revision: 1, action: 'save', copy }, 'PATCH'))).status).toBe(409)
-    expect(mocks.editDraft).toHaveBeenCalledWith({ where: { productId: 'p', revision: 1 }, data: { ...copy, revision: { increment: 1 } } })
+    expect(mocks.editDraft).toHaveBeenCalledWith({ where: { productId: 'p', revision: 1, keyFeatures: null }, data: { ...copy, revision: { increment: 1 } } })
     expect(mocks.updateProduct).not.toHaveBeenCalled()
   })
   it('publishes only missing copy on the matching existing item', async () => {
@@ -123,6 +125,63 @@ describe('catalog content', () => {
       expect((await publish()).status).toBe(409)
       expect(mocks.updateProduct).not.toHaveBeenCalled()
     })
+})
+
+describe('detailed Bengali drafts', () => {
+  const existing = { ...product, type: 'GENERAL' as const, unit: 'pcs', description: 'Previous description', seoKeywords: 'gel' }
+  const modelCopy = { ...copy, keyFeatures: ['৪০০ মিলি প্যাক'], specsSummary: 'পরিমাণ ৪০০ মিলি।', seoKeywords: ['গোসলের জেল', 'shower gel'] }
+  const full = { ...copy, keyFeatures: modelCopy.keyFeatures[0], specSummary: modelCopy.specsSummary, seoKeywords: modelCopy.seoKeywords.join(', ') }
+  const fullDraft = { revision: 2, keyFeatures: full.keyFeatures, sourceHash: detailedSourceHash(existing) }
+  const generate = (revision?: number) => POST(request({ id: 'p', mode: 'detailed', revision }, 'POST'))
+  const publishFull = () => PATCH(request({ id: 'p', revision: 2, action: 'publish', copy: full }, 'PATCH'))
+  beforeEach(() => {
+    mocks.findProduct.mockResolvedValue(existing)
+    mocks.createDraft.mockResolvedValue({ count: 1 })
+    mocks.complete.mockResolvedValue({ choices: [{ message: { content: JSON.stringify(modelCopy) }, finish_reason: 'stop' }] })
+  })
+  it('uses the single Bengali editor generator and stores all six fields only on the draft', async () => {
+    const single = await generateSingle(new NextRequest('http://localhost/api/ai/product-helper', { method: 'POST',
+      body: JSON.stringify({ productName: existing.name, brandName: existing.brandName, language: 'bn',
+        category: existing.category.name, unit: existing.unit, sizeLabel: existing.sizeLabel,
+        productType: existing.type, existingDescription: existing.description }) }))
+    expect(single.status).toBe(200)
+    expect((await generate()).status).toBe(200)
+    expect(mocks.complete.mock.calls[1]).toEqual(mocks.complete.mock.calls[0])
+    expect(mocks.createDraft).toHaveBeenCalledWith({ skipDuplicates: true, data: {
+      productId: 'p', sourceNotes: '', sourceHash: detailedSourceHash(existing), ...full,
+    } })
+    expect(mocks.updateProduct).not.toHaveBeenCalled()
+  })
+  it('upgrades only the chosen revision of an older draft and keeps its verified notes', async () => {
+    const old = { ...draft, sourceNotes: 'Verified notes', keyFeatures: null }
+    mocks.findProduct.mockResolvedValue({ ...existing, contentDraft: old })
+    expect((await generate(1)).status).toBe(409)
+    expect(mocks.complete).not.toHaveBeenCalled()
+    mocks.editDraft.mockResolvedValue({ count: 1 })
+    expect((await generate(2)).status).toBe(200)
+    expect(mocks.editDraft).toHaveBeenCalledWith({ where: { productId: 'p', revision: 2, keyFeatures: null },
+      data: { ...full, sourceNotes: old.sourceNotes, sourceHash: detailedSourceHash(existing), revision: { increment: 1 } } })
+    expect(mocks.updateProduct).not.toHaveBeenCalled()
+  })
+  it('reuses the detailed draft on retry and publishes the six reviewed fields', async () => {
+    mocks.findProduct.mockResolvedValue({ ...existing, contentDraft: fullDraft })
+    expect((await generate()).status).toBe(200)
+    expect(mocks.complete).not.toHaveBeenCalled()
+    expect((await publishFull()).status).toBe(200)
+    expect(mocks.updateProduct).toHaveBeenCalledWith({ where: { id: 'p' }, data: full })
+  })
+  it('rejects an old three-field publish request and preserves product edits made during review', async () => {
+    mocks.findProduct.mockResolvedValue({ ...existing, contentDraft: fullDraft })
+    expect((await publish()).status).toBe(409)
+    mocks.findProduct.mockResolvedValue({ ...existing, seoKeywords: 'manually revised', contentDraft: fullDraft })
+    expect((await publishFull()).status).toBe(409)
+    expect(mocks.updateProduct).not.toHaveBeenCalled()
+  })
+  it('keeps incomplete or English-only responses available for retry', async () => {
+    mocks.complete.mockResolvedValue({ choices: [{ message: { content: JSON.stringify({ ...modelCopy, description: 'English only' }) } }] })
+    expect((await generate()).status).toBe(422)
+    expect(mocks.createDraft).not.toHaveBeenCalled()
+  })
 })
 
 describe('catalog draft batch', () => {

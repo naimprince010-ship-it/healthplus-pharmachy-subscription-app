@@ -399,6 +399,9 @@ model ProductContentDraft {
   description    String
   seoTitle       String
   seoDescription String
+  keyFeatures    String?
+  specSummary    String?
+  seoKeywords    String?
   revision       Int     @default(1)
 }
 
