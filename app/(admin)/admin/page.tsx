@@ -1,5 +1,6 @@
 import { Package, Users, ShoppingBag, FileText, Shield, Image, Layout } from 'lucide-react'
 import Link from 'next/link'
+import { FacebookPostReport } from '@/components/admin/FacebookPostReport'
 
 export default async function AdminDashboard() {
   return (
@@ -9,6 +10,7 @@ export default async function AdminDashboard() {
         <p className="mt-2 text-gray-600">Quick access to all admin modules</p>
       </div>
 
+      <FacebookPostReport />
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           <Link
             href="/admin/medicines"

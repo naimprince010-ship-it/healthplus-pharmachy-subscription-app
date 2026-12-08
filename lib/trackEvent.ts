@@ -114,9 +114,9 @@ interface DataLayerEvent {
 declare global {
   interface Window {
     dataLayer: DataLayerEvent[];
-    fbq?: (...args: any[]) => void;
+    fbq?: (...args: unknown[]) => void;
     ttq?: {
-      track: (event: string, params?: any) => void;
+      track: (event: string, params?: Record<string, unknown>) => void;
       page: () => void;
     };
   }
@@ -213,16 +213,19 @@ export function trackEvent(event: EventName, params: EventParams = {}): void {
 /**
  * Helper to dispatch events to Meta (Facebook) Pixel
  */
-function trackFbEvent(eventName: string, params: any = {}): void {
+function trackFbEvent(eventName: string, params: Record<string, unknown> = {}, eventId?: string): void {
   if (typeof window !== "undefined" && window.fbq) {
-    window.fbq("track", eventName, params);
+    if (eventId) window.fbq("track", eventName, params, { eventID: eventId });
+    else window.fbq("track", eventName, params);
   }
 }
+
+export const META_PIXEL_READY = "halalzi:meta-pixel-ready";
 
 /**
  * Helper to dispatch events to TikTok Pixel
  */
-function trackTikTokEvent(eventName: string, params: any = {}): void {
+function trackTikTokEvent(eventName: string, params: Record<string, unknown> = {}): void {
   if (typeof window !== "undefined" && window.ttq) {
     window.ttq.track(eventName, params);
   }
@@ -257,7 +260,7 @@ export function trackPageView(path: string, title?: string): void {
  *   price: 150
  * });
  */
-export function trackProductView(item: GA4Item): void {
+export function trackProductView(item: GA4Item, waitForPixel = false): (() => void) | undefined {
   trackEvent("view_item", {
     currency: item.currency || "BDT",
     value: item.price,
@@ -272,8 +275,13 @@ export function trackProductView(item: GA4Item): void {
     value: item.price,
     currency: item.currency || "BDT",
   };
-  trackFbEvent("ViewContent", pixelParams);
   trackTikTokEvent("ViewContent", pixelParams);
+  const send = () => trackFbEvent("ViewContent", pixelParams);
+  if (waitForPixel && typeof window !== "undefined" && !window.fbq) {
+    window.addEventListener(META_PIXEL_READY, send, { once: true });
+    return () => window.removeEventListener(META_PIXEL_READY, send);
+  }
+  send();
 }
 
 /**
@@ -369,8 +377,19 @@ export function trackPurchase(params: {
   coupon?: string;
   items: GA4Item[];
 }): void {
+  if (typeof window === "undefined" || !params.transaction_id) return;
+  const eventId = "purchase_" + params.transaction_id;
+  if (purchaseIds.has(eventId)) return;
+  try {
+    if (window.sessionStorage.getItem(eventId)) return;
+    window.sessionStorage.setItem(eventId, "1");
+  } catch {
+    // Private browsing can disable storage. The in-memory guard still applies.
+  }
+  purchaseIds.add(eventId);
   trackEvent("purchase", {
     currency: "BDT",
+    event_id: eventId,
     ...params,
   });
 
@@ -382,9 +401,11 @@ export function trackPurchase(params: {
     currency: "BDT",
     num_items: params.items.length,
   };
-  trackFbEvent("Purchase", pixelParams);
+  trackFbEvent("Purchase", pixelParams, eventId);
   trackTikTokEvent("CompletePayment", pixelParams);
 }
+
+const purchaseIds = new Set<string>();
 
 /**
  * Track subscription click

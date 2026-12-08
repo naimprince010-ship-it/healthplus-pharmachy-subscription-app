@@ -2,6 +2,7 @@
 
 import { hasFullDeliveryAddress, isDeliveryAddressPart } from '@/lib/delivery-address'
 import { useState, useEffect, useCallback, useRef } from "react";
+import { readFacebookPost } from "@/lib/facebook-attribution";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Image from "next/image";
@@ -85,6 +86,7 @@ export default function CheckoutPage() {
   const { data: session, status } = useSession();
   const { items, total, clearCart } = useCart();
   const checkoutRequestId = useRef<string | null>(null);
+  const checkoutViewTracked = useRef(false);
   const [zones, setZones] = useState<Zone[]>([]);
   const [divisions, setDivisions] = useState<LocationOption[]>([]);
   const [districts, setDistricts] = useState<LocationOption[]>([]);
@@ -147,9 +149,12 @@ export default function CheckoutPage() {
       price: item.price,
       quantity: item.quantity,
     }));
-    const source = sessionStorage.getItem("halalzi_checkout_source") || "cart";
-    sessionStorage.removeItem("halalzi_checkout_source");
-    trackBeginCheckout(ga4Items, total, source);
+    if (!checkoutViewTracked.current && ga4Items.length > 0) {
+      checkoutViewTracked.current = true;
+      const source = sessionStorage.getItem("halalzi_checkout_source") || "cart";
+      sessionStorage.removeItem("halalzi_checkout_source");
+      trackBeginCheckout(ga4Items, total, source);
+    }
 
     fetch("/api/zones")
       .then((res) => res.json())
@@ -463,6 +468,7 @@ export default function CheckoutPage() {
           items: mapCartItemsForApi(),
           paymentMethod,
           notes,
+          facebookPostSlot: readFacebookPost(),
           ...(couponApplied && couponDiscount > 0
             ? { couponCode: couponCode.trim().toUpperCase() }
             : {}),
@@ -485,19 +491,24 @@ export default function CheckoutPage() {
         quantity: item.quantity,
       }));
 
-      const paidApprox = grandTotal;
-
-      trackPurchase({
-        transaction_id: data.order.id,
-        value: paidApprox,
-        shipping: deliveryCharge,
-        items: ga4Items,
-      });
+      const orderTotal = data.order.total;
+      if (typeof orderTotal === "number" && Number.isFinite(orderTotal)) {
+        try {
+          trackPurchase({
+            transaction_id: data.order.id,
+            value: orderTotal,
+            shipping: data.order.deliveryCharge,
+            items: ga4Items,
+          });
+        } catch {
+          // Analytics must never interrupt confirmation of a saved order.
+        }
+      }
 
       setHasSubmittedOrder(true);
       clearCart();
       router.replace(
-        `/order-success?orderId=${data.order.id}&amount=${Math.round(data.order.total ?? paidApprox)}&paymentMethod=${paymentMethod}`,
+        `/order-success?orderId=${data.order.id}&amount=${Math.round(orderTotal ?? grandTotal)}&paymentMethod=${paymentMethod}`,
       );
     } catch (err) {
       console.error("Checkout error:", err);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { trackProductView } from "@/lib/trackEvent";
 
 export function ProductViewTracker({
@@ -14,16 +14,13 @@ export function ProductViewTracker({
   price: number;
   category: string;
 }) {
-  const tracked = useRef(false);
   useEffect(() => {
-    if (tracked.current) return;
-    tracked.current = true;
-    trackProductView({
+    return trackProductView({
       item_id: id,
       item_name: name,
       price,
       item_category: category,
-    });
+    }, true);
   }, [category, id, name, price]);
   return null;
 }

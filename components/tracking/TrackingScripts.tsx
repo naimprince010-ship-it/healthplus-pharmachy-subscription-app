@@ -1,7 +1,10 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import Script from 'next/script'
+import { META_PIXEL_READY } from '@/lib/trackEvent'
+import { captureFacebookPost } from '@/lib/facebook-attribution'
+import { usePathname } from 'next/navigation'
 import type {
   FacebookPixelSettings,
   TikTokPixelSettings,
@@ -41,6 +44,11 @@ function snapshotServer(): boolean {
   return false
 }
 
+function subscribeConsent(listener: () => void) {
+  window.addEventListener('cookieConsentChanged', listener)
+  return () => window.removeEventListener('cookieConsentChanged', listener)
+}
+
 export default function TrackingScripts({
   fbPixel,
   tiktokPixel,
@@ -49,21 +57,14 @@ export default function TrackingScripts({
   gdpr,
 }: TrackingScriptsProps) {
   const mounted = useSyncExternalStore(subscribeNoop, snapshotClient, snapshotServer)
-  const [hasConsent, setHasConsent] = useState(false)
+  const hasConsent = useSyncExternalStore(subscribeConsent, getCookieConsent, snapshotServer)
+  const pathname = usePathname()
 
   useEffect(() => {
-    setHasConsent(getCookieConsent())
-
-    // Listen for consent changes
-    const handleConsentChange = () => {
-      setHasConsent(getCookieConsent())
-    }
-
-    window.addEventListener('cookieConsentChanged', handleConsentChange)
-    return () => {
-      window.removeEventListener('cookieConsentChanged', handleConsentChange)
-    }
-  }, [])
+    captureFacebookPost()
+    window.addEventListener('cookieConsentChanged', captureFacebookPost)
+    return () => window.removeEventListener('cookieConsentChanged', captureFacebookPost)
+  }, [pathname])
 
   // Don't render anything on server or before mount
   if (!mounted) return null
@@ -137,7 +138,7 @@ export default function TrackingScripts({
         <>
           <Script
             id="fb-pixel"
-            strategy="lazyOnload"
+            strategy="afterInteractive"
             dangerouslySetInnerHTML={{
               __html: `
                 !function(f,b,e,v,n,t,s)
@@ -150,6 +151,7 @@ export default function TrackingScripts({
                 'https://connect.facebook.net/en_US/fbevents.js');
                 fbq('init', '${fbPixel.pixelId}');
                 fbq('track', 'PageView');
+                window.dispatchEvent(new Event('${META_PIXEL_READY}'));
               `,
             }}
           />
