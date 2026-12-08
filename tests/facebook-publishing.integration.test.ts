@@ -96,7 +96,9 @@ describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked e
     expect(sent[0]).toContain('দাম: ৳৫৫০')
     const links = sent[0].match(/https?:\/\/\S+/g) ?? []
     expect(links).toHaveLength(1)
-    const link = new URL(links[0])
+    const [productUrl] = links
+    if (!productUrl) throw new Error('Published caption needs a product URL')
+    const link = new URL(productUrl)
     expect(link.origin + link.pathname).toBe(site + '/products/soap')
     expect(link.searchParams.get('utm_content')).toBe('2026-12-09:am')
     const first = await fixture.db!.setting.findUnique({
