@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { getOpenAIClient, defaultModel } from '@/lib/openai'
 import { clampSeoDescription, clampSeoTitle } from '@/lib/ai/product-helper-seo'
+import { generateProductContent } from '@/lib/ai/generate-product-content'
 
 export const contentSelect = {
   name: true, slug: true, type: true, supplierSku: true, brandName: true, sizeLabel: true,
@@ -32,6 +33,41 @@ export const copySchema = z.object({
   seoTitle: z.string().trim().min(1).max(250),
   seoDescription: z.string().trim().min(1).max(600),
 })
+
+export const detailedCopySchema = copySchema.extend({
+  keyFeatures: z.string().trim().min(1).max(8000),
+  specSummary: z.string().trim().min(1).max(8000),
+  seoKeywords: z.string().trim().min(1).max(2000),
+})
+
+export const draftSourceSelect = {
+  ...contentSelect, unit: true, description: true, seoTitle: true, seoDescription: true, seoKeywords: true,
+} as const
+
+type DetailedSource = Facts & {
+  type: 'GENERAL' | 'MEDICINE'; unit: string; description: string | null
+  seoTitle: string | null; seoDescription: string | null; seoKeywords: string | null
+}
+
+export function detailedSourceHash(product: DetailedSource) {
+  const values = [sourceHash(product), product.unit, product.description, product.seoTitle, product.seoDescription, product.seoKeywords]
+  return createHash('sha256').update(JSON.stringify(values)).digest('hex')
+}
+
+export async function generateDetailedCopy(product: DetailedSource, notes: string) {
+  const result = await generateProductContent({
+    productName: product.name, category: product.category.name, brandName: product.brandName || undefined,
+    productType: product.type, sizeLabel: product.sizeLabel || undefined, unit: product.unit, language: 'bn',
+    existingDescription: product.description || undefined, contextKeyFeatures: product.keyFeatures || undefined,
+    contextSpecSummary: product.specSummary || undefined, ingredients: product.ingredients || undefined,
+  }, notes)
+  const copy = detailedCopySchema.safeParse({
+    description: result.description, keyFeatures: result.keyFeatures.join('\n'), specSummary: result.specsSummary,
+    seoTitle: result.seoTitle, seoDescription: result.seoDescription, seoKeywords: result.seoKeywords.join(', '),
+  })
+  if (!copy.success) throw new CatalogDraftOutputError('Incomplete detailed catalog copy')
+  return copy.data
+}
 
 export async function generateCatalogCopy(product: Facts, sourceNotes: string) {
   const completion = await getOpenAIClient().chat.completions.create({

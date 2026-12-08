@@ -670,6 +670,10 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
               </div>
             </div>
 
+            <Link href="/admin/products/content" target="_blank" rel="noopener" className="inline-block text-sm font-medium text-purple-800 underline underline-offset-2">
+              একসঙ্গে ৫০টি পর্যন্ত পণ্যের বাংলা খসড়া তৈরি করুন ↗
+            </Link>
+
             <div className="rounded-lg bg-purple-100 p-3">
               <p className="text-xs text-purple-800">
                 <strong>Tip:</strong> AI uses name, category, brand, size/unit, and any text you already filled (description, features, ingredients, specs) for Bangladesh-focused SEO—fix wrong category before regenerating.
