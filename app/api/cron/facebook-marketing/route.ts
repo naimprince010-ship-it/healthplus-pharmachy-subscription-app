@@ -5,6 +5,7 @@ import {
   type FacebookMarketingMode,
 } from '@/lib/facebook-marketing'
 import { checkBearerSecret } from '@/lib/security/bearer'
+import { recordFacebookPostFailure } from '@/lib/facebook-post-alerts'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -34,8 +35,10 @@ export async function GET(request: NextRequest) {
     request.nextUrl.searchParams.get('dryRun') === '1' ||
     request.nextUrl.searchParams.get('dryRun') === 'true'
 
+  const startedAt = new Date()
   try {
     if (!dryRun && !isFacebookMarketingConfigured()) {
+      await recordFacebookPostFailure(startedAt, true)
       return NextResponse.json(
         {
           error: 'Not configured',
@@ -49,6 +52,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(result)
   } catch (error) {
+    if (!dryRun) await recordFacebookPostFailure(startedAt)
     const msg = error instanceof Error ? error.message : 'Unknown error'
     console.error('[Cron] Facebook marketing error:', error)
     return NextResponse.json({ error: msg }, { status: 500 })

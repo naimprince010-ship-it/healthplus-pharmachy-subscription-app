@@ -18,6 +18,7 @@ import {
 import { generateOrderNumber } from '@/lib/utils'
 import { InventoryUnavailableError, reserveOrderInventory } from '@/lib/order-inventory'
 import { lockCouponUsageForUser } from '@/lib/coupon-usage-lock'
+import { facebookOrderPrefix, validPostSlot } from '@/lib/facebook-attribution'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -37,6 +38,7 @@ const createOrderSchema = z.object({
   ).min(1),
   paymentMethod: z.enum(['COD', 'ONLINE']),
   notes: z.string().optional(),
+  facebookPostSlot: z.unknown().optional(),
   couponCode: z.string().optional(),
 })
 
@@ -479,6 +481,15 @@ export async function POST(request: NextRequest) {
       console.error('[Azan order forward] unhandled error:', forwardErr)
     }
 
+    const postSlot = validationResult.data.facebookPostSlot
+    if (typeof postSlot === 'string' && validPostSlot(postSlot) &&
+        request.cookies.get('cookieConsent')?.value === 'accepted') {
+      try {
+        await prisma.setting.create({ data: { key: facebookOrderPrefix + order.id, value: postSlot } })
+      } catch {
+        console.warn('[Orders] Could not record Facebook post attribution')
+      }
+    }
     return NextResponse.json({ success: true, order }, { status: 201 })
   } catch (error) {
     console.error('Order creation error:', error)
