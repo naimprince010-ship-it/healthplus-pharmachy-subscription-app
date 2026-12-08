@@ -11,7 +11,7 @@
     },
     {
       "path": "/api/cron/facebook-marketing",
-      "schedule": "0 3 * * *"
+      "schedule": "0 3,14 * * *"
     },
     {
       "path": "/api/cron/flash-rotation",

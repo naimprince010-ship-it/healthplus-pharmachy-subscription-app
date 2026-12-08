@@ -11,14 +11,14 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
 function parseMode(searchParams: URLSearchParams): FacebookMarketingMode {
-  const m = (searchParams.get('mode') || 'newest').toLowerCase()
-  return m === 'random' ? 'random' : 'newest'
+  const m = searchParams.get('mode')?.toLowerCase()
+  return m === 'random' || m === 'newest' ? m : 'rotation'
 }
 
 /**
  * Vercel Cron: GET /api/cron/facebook-marketing
  * - Authorization: Bearer {CRON_SECRET} (same as other crons in this app)
- * - Query: ?mode=newest|random (default: newest)  ?dryRun=1 (no Facebook post, still uses OpenAI)
+ * - Query: ?mode=rotation|newest|random (default: rotation). dryRun=1 previews without claiming a slot.
  */
 export async function GET(request: NextRequest) {
   const authCheck = checkBearerSecret(request.headers.get('authorization'), process.env.CRON_SECRET)
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: 'Not configured',
-          hint: 'Set OPENAI_API_KEY, FACEBOOK_PAGE_ID, FACEBOOK_PAGE_ACCESS_TOKEN, and NEXT_PUBLIC_SITE_URL',
+          hint: 'Set FACEBOOK_PAGE_ID, FACEBOOK_PAGE_ACCESS_TOKEN, and NEXT_PUBLIC_SITE_URL',
         },
         { status: 503 }
       )

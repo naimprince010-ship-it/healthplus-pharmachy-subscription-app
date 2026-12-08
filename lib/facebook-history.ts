@@ -1,0 +1,143 @@
+import type { Prisma } from '@prisma/client'
+import { z } from 'zod'
+import { prisma } from '@/lib/prisma'
+import { facebookProductSlug, facebookSlot, receiptSchema, type Receipt } from './facebook-rotation'
+
+export type PageCredentials = { pageId: string; token: string }
+export const graphVersion = () => (process.env.FACEBOOK_GRAPH_API_VERSION || 'v21.0').replace(/^v?/, 'v')
+export const receiptPrefix = (page: string) => 'facebook-publication:' + page + ':'
+const cursorKey = (page: string) => 'facebook-history-sync:' + page
+
+export async function readReceipts(db: Prisma.TransactionClient, page: string) {
+  const rows = await db.setting.findMany({
+    where: { key: { startsWith: receiptPrefix(page) } },
+    select: { key: true, value: true },
+  })
+  return rows.map((row) => ({ key: row.key, ...receiptSchema.parse(row.value) }))
+}
+
+export async function lockPage(tx: Prisma.TransactionClient, page: string) {
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${receiptPrefix(page)}, 0))`
+}
+
+const checkpointSchema = z.object({
+  since: z.number(),
+  until: z.number(),
+  cursor: z.record(z.string(), z.string()).nullable(),
+  startedOn: z.string(),
+})
+
+const responseSchema = z.object({
+  data: z.array(
+    z.object({
+      id: z.string(),
+      created_time: z.string(),
+      message: z.string().optional(),
+      permalink_url: z.string().url().nullish(),
+      attachments: z.object({ data: z.array(z.object({ url: z.string().optional() })) }).optional(),
+    })
+  ),
+  paging: z
+    .object({ next: z.string().optional(), cursors: z.object({ after: z.string().optional() }).optional() })
+    .optional(),
+})
+
+// Import published product posts before enabling rotation; subsequent runs reconcile
+// manual posts and sends whose response was lost. Never store Graph tokens or paging URLs.
+export async function syncFacebookHistory(creds: PageCredentials, site: string, now: Date) {
+  const { pageId } = creds
+  const key = cursorKey(pageId)
+  for (let batch = 0; batch < 4; batch++) {
+    const saved = await prisma.setting.findUnique({ where: { key } })
+    const previous = saved ? checkpointSchema.parse(saved.value) : null
+    const startedOn = previous?.startedOn ?? facebookSlot(now).day
+    const until = previous?.cursor ? previous.until : Math.floor(now.getTime() / 1000)
+    const since = previous?.since ?? 0
+    const url = new URL('https://graph.facebook.com/' + graphVersion() + '/' + pageId + '/published_posts')
+    url.searchParams.set('fields', 'id,created_time,message,permalink_url,attachments{url}')
+    url.searchParams.set('limit', '100')
+    url.searchParams.set('until', String(until))
+    if (since) url.searchParams.set('since', String(since))
+    for (const [name, value] of Object.entries(previous?.cursor ?? {})) url.searchParams.set(name, value)
+    const response = await fetch(url, {
+      headers: { Authorization: 'Bearer ' + creds.token },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(12_000),
+    })
+    if (!response.ok) throw new Error('Cannot verify published Facebook history (HTTP ' + response.status + ')')
+    const page = responseSchema.parse(await response.json())
+    let cursor: Record<string, string> | null = null
+    if (page.paging?.next) {
+      const next = new URL(page.paging.next)
+      cursor = {}
+      for (const name of ['after', 'until', '__paging_token', 'offset']) {
+        const value = next.searchParams.get(name)
+        if (value) cursor[name] = value
+      }
+      if (!cursor.after && page.paging.cursors?.after) cursor.after = page.paging.cursors.after
+      if (!Object.keys(cursor).length || JSON.stringify(cursor) === JSON.stringify(previous?.cursor)) {
+        throw new Error('Facebook returned an unusable history cursor')
+      }
+    }
+    const posts = page.data.flatMap((post) => {
+      const links = (post.attachments?.data ?? []).map((a) => a.url || '')
+      const slug = facebookProductSlug([post.message, ...links].join(' '), site)
+      return slug ? [{ ...post, slug, time: new Date(post.created_time).toISOString() }] : []
+    })
+    const applied = await prisma.$transaction(
+      async (tx) => {
+        await lockPage(tx, pageId)
+        const current = await tx.setting.findUnique({ where: { key }, select: { updatedAt: true } })
+        if (current?.updatedAt.getTime() !== saved?.updatedAt.getTime()) return false
+        if (posts.length) {
+          const products = await tx.product.findMany({
+            where: { slug: { in: posts.map((p) => p.slug) } },
+            select: { id: true, slug: true, categoryId: true },
+          })
+          const history = await readReceipts(tx, pageId)
+          const knownIds = new Set(history.map((r) => r.postId?.split('_').pop()).filter(Boolean))
+          const round = history.reduce((max, r) => (r.status === 'published' ? Math.max(max, r.round) : max), 1)
+          for (const post of posts) {
+            const externalId = post.id.split('_').pop()!
+            if (knownIds.has(externalId)) continue
+            const pending = history.find(
+              (r) =>
+                r.status === 'sending' &&
+                r.slug === post.slug &&
+                Date.parse(post.time) >= Date.parse(r.time) - 1000
+            )
+            const product = products.find((p) => p.slug === post.slug)
+            const productId = pending?.productId ?? product?.id
+            const categoryId = pending?.categoryId ?? product?.categoryId
+            if (!productId || !categoryId) continue
+            const record: Receipt = {
+              productId,
+              slug: post.slug,
+              categoryId,
+              slot: pending?.slot ?? facebookSlot(new Date(post.time)).key,
+              round: pending?.round ?? round,
+              time: post.time,
+              status: 'published',
+              postId: post.id,
+              permalink: post.permalink_url ?? 'https://www.facebook.com/' + pageId + '/posts/' + externalId,
+            }
+            const recordKey = pending?.key ?? receiptPrefix(pageId) + 'import:' + post.id
+            await tx.setting.upsert({
+              where: { key: recordKey },
+              create: { key: recordKey, value: record },
+              update: { value: record },
+            })
+            if (pending) pending.status = 'published'
+            knownIds.add(externalId)
+          }
+        }
+        const value = { startedOn, until, cursor, since: cursor ? since : Math.max(0, until - 86400) }
+        await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } })
+        return true
+      },
+      { timeout: 20_000 }
+    )
+    if (applied && !cursor) return { complete: true, startedOn }
+  }
+  return { complete: false, startedOn: facebookSlot(now).day }
+}
