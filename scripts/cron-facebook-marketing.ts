@@ -17,7 +17,7 @@ function parseArgs(): { mode: FacebookMarketingMode; dryRun: boolean } {
   const dryRun = argv.includes('--dry-run') || argv.includes('--dry')
   const modeArg = argv.find((a) => a === 'newest' || a === 'random')
   return {
-    mode: modeArg === 'random' ? 'random' : 'newest',
+    mode: modeArg ?? 'rotation',
     dryRun,
   }
 }
@@ -25,12 +25,10 @@ function parseArgs(): { mode: FacebookMarketingMode; dryRun: boolean } {
 async function main() {
   const { mode, dryRun } = parseArgs()
   const out = await runFacebookMarketingJob({ mode, dryRun })
-  // eslint-disable-next-line no-console
   console.log(JSON.stringify(out, null, 2))
 }
 
 main().catch((e) => {
-  // eslint-disable-next-line no-console
   console.error(e)
   process.exit(1)
 })

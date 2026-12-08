@@ -1,34 +1,59 @@
+import { randomUUID } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { getOpenAIClient, isOpenAIConfigured } from '@/lib/openai'
-import { getEffectivePrices, type ProductWithPricing } from '@/lib/pricing'
+import { getEffectivePrices } from '@/lib/pricing'
 import { getStorefrontImageUrl } from '@/lib/image-url'
+import {
+  graphVersion,
+  lockPage,
+  readReceipts,
+  receiptPrefix,
+  syncFacebookHistory,
+  type PageCredentials,
+} from './facebook-history'
+import {
+  chooseFacebookProduct,
+  eveningAllowed,
+  facebookSlot,
+  type FacebookMarketingMode,
+  type Receipt,
+} from './facebook-rotation'
 
-export type FacebookMarketingMode = 'newest' | 'random'
+export type { FacebookMarketingMode } from './facebook-rotation'
 
-const productSelect = {
+const eligible = {
+  type: 'GENERAL',
+  isActive: true,
+  deletedAt: null,
+  stockQuantity: { gt: 0 },
+  sellingPrice: { gt: 0 },
+  slug: { not: '' },
+  name: { not: '' },
+  category: { isActive: true, isMedicineCategory: false },
+} as const
+const productFields = {
   id: true,
-  name: true,
   slug: true,
-  description: true,
+  categoryId: true,
+  name: true,
   imageUrl: true,
+  brandName: true,
+  sizeLabel: true,
   sellingPrice: true,
   mrp: true,
   discountPercentage: true,
+  isFlashSale: true,
   flashSalePrice: true,
   flashSaleStart: true,
   flashSaleEnd: true,
-  isFlashSale: true,
   campaignPrice: true,
   campaignStart: true,
   campaignEnd: true,
-  stockQuantity: true,
-  keyFeatures: true,
-  brandName: true,
 } as const
-
-type ProductForMarketing = NonNullable<
-  Awaited<ReturnType<typeof pickProductForMarketing>>
->
+function loadProduct(id: string) {
+  return prisma.product.findFirst({ where: { ...eligible, id }, select: productFields })
+}
+type Product = NonNullable<Awaited<ReturnType<typeof loadProduct>>>
 
 function getSiteBaseUrl(): string {
   const u =
@@ -47,10 +72,7 @@ function getSiteBaseUrl(): string {
 /**
  * Public image URL for Facebook: prefer direct https (e.g. Supabase); else absolute storefront/proxy path.
  */
-export function resolveFacebookImageUrl(
-  imageUrl: string | null,
-  siteBase: string
-): string | null {
+export function resolveFacebookImageUrl(imageUrl: string | null, siteBase: string): string | null {
   if (!imageUrl?.trim()) return null
   const raw = imageUrl.trim()
   if (/^https?:\/\//i.test(raw)) {
@@ -63,232 +85,234 @@ export function resolveFacebookImageUrl(
   return `${base}${storefront.startsWith('/') ? '' : '/'}${storefront}`
 }
 
-async function pickProductForMarketing(mode: FacebookMarketingMode) {
-  const baseWhere = {
-    isActive: true,
-    deletedAt: null,
-    stockQuantity: { gt: 0 },
-  } as const
-
-  if (mode === 'newest') {
-    return prisma.product.findFirst({
-      where: baseWhere,
-      orderBy: { createdAt: 'desc' },
-      select: productSelect,
-    })
-  }
-
-  const rows = await prisma.$queryRaw<{ id: string }[]>`
-    SELECT id FROM "Product"
-    WHERE "isActive" = true
-      AND "deletedAt" IS NULL
-      AND "stockQuantity" > 0
-    ORDER BY RANDOM()
-    LIMIT 1
-  `
-  const id = rows[0]?.id
-  if (!id) return null
-  return prisma.product.findUnique({
-    where: { id },
-    select: productSelect,
-  })
-}
-
-function productToPricing(p: ProductForMarketing): ProductWithPricing {
-  return {
-    sellingPrice: Number(p.sellingPrice),
-    mrp: p.mrp != null ? Number(p.mrp) : null,
-    discountPercentage: p.discountPercentage != null ? Number(p.discountPercentage) : null,
-    flashSalePrice: p.flashSalePrice != null ? Number(p.flashSalePrice) : null,
-    flashSaleStart: p.flashSaleStart,
-    flashSaleEnd: p.flashSaleEnd,
-    isFlashSale: p.isFlashSale,
-    campaignPrice: p.campaignPrice != null ? Number(p.campaignPrice) : null,
-    campaignStart: p.campaignStart,
-    campaignEnd: p.campaignEnd,
-  }
-}
-
-const SYSTEM_PROMPT = `You write short Facebook marketing copy for a Bangladesh e-commerce site (Halalzi).
-- Mix Bengali and English naturally (Banglish), friendly and trustworthy.
-- Highlight benefits, who it's for, and urgency/quality where appropriate.
-- Use ৳ before prices (BDT). Do not use markdown, hashtags, or emojis unless one emoji fits at the end.
-- Keep the post readable on mobile: aim for 4–8 short lines, under 1200 characters.
-- The customer must be able to order online — sound helpful, not salesy.`
-
-function buildUserPrompt(
-  p: ProductForMarketing,
-  productUrl: string,
-  effective: ReturnType<typeof getEffectivePrices>
-) {
-  const priceLine = `Price: ৳${effective.price.toFixed(0)}${
-    effective.mrp > effective.price
-      ? ` (MRP ৳${Math.round(effective.mrp).toString()}${effective.discountPercent > 0 ? `, save ~${effective.discountPercent}%` : ''})`
-      : ''
-  }`
-
-  return `Product name: ${p.name}
-${p.brandName ? `Brand: ${p.brandName}\n` : ''}URL: ${productUrl}
-${priceLine}
-${p.description ? `Description:\n${p.description.slice(0, 1500)}${p.description.length > 1500 ? '…' : ''}\n` : ''}
-${p.keyFeatures ? `Key features:\n${p.keyFeatures.slice(0, 800)}\n` : ''}
-Write a single Facebook post body that:
-- Uses Banglish
-- includes benefits and the price
-- includes this exact product link once: ${productUrl}
-- ends with a short call to order at Halalzi.`
-}
-
-async function generatePostBody(
-  p: ProductForMarketing,
-  productUrl: string,
-  effective: ReturnType<typeof getEffectivePrices>
-): Promise<string> {
-  const openai = getOpenAIClient()
-  const model = process.env.OPENAI_FACEBOOK_MODEL || 'gpt-4o'
-  const res = await openai.chat.completions.create({
-    model,
-    temperature: 0.85,
-    max_tokens: 800,
-    messages: [
-      { role: 'system', content: SYSTEM_PROMPT },
-      { role: 'user', content: buildUserPrompt(p, productUrl, effective) },
-    ],
-  })
-  const text = res.choices[0]?.message?.content?.trim()
-  if (!text) {
-    throw new Error('OpenAI returned empty post text')
-  }
-  return text
-}
-
-const GRAPH = () =>
-  (process.env.FACEBOOK_GRAPH_API_VERSION || 'v21.0').replace(/^v?/, 'v')
-
-function getFacebookCreds() {
+function pageCredentials(): PageCredentials | null {
   const pageId = process.env.FACEBOOK_PAGE_ID
-  const token =
-    process.env.FACEBOOK_PAGE_ACCESS_TOKEN || process.env.FB_PAGE_ACCESS_TOKEN
-  if (!pageId || !token) {
-    return null
-  }
-  return { pageId, token }
+  const token = process.env.FACEBOOK_PAGE_ACCESS_TOKEN || process.env.FB_PAGE_ACCESS_TOKEN
+  return pageId && /^\d+$/.test(pageId) && token ? { pageId, token } : null
+}
+export function isFacebookMarketingConfigured() {
+  return !!pageCredentials()
 }
 
-async function postToFacebookPage(
-  pageId: string,
-  accessToken: string,
-  message: string,
-  imageUrl: string | null,
-  productUrl: string
-): Promise<{ id: string }> {
-  const version = GRAPH()
-  if (imageUrl) {
-    const form = new FormData()
-    form.set('url', imageUrl)
-    form.set('message', message)
-    form.set('access_token', accessToken)
-    const r = await fetch(
-      `https://graph.facebook.com/${version}/${pageId}/photos`,
-      { method: 'POST', body: form }
+// The AI chooses a relevant, reviewed Bangla opening. Catalog facts, price and
+// checkout URL are composed separately so AI cannot invent a claim or change them.
+function captionOpenings(name: string) {
+  const options = ['আপনার কেনাকাটার তালিকায় আছে কি?', 'পণ্যটি দেখে নিন Halalzi-তে।']
+  if (/lip (color|colour|gloss)|lipstick|nail polish/i.test(name)) options.unshift('পরের শেডটি বেছে নিচ্ছেন?')
+  if (/shampoo|conditioner|hair mask/i.test(name)) options.unshift('চুলের যত্নের জন্য কী খুঁজছেন?')
+  if (/body wash|shower gel|soap/i.test(name)) options.unshift('গোসলের জন্য কিছু খুঁজছেন?')
+  if (/moisturi[sz]er|face wash|cleanser/i.test(name)) options.unshift('ত্বকের যত্নের তালিকায় কী রাখছেন?')
+  return options
+}
+async function chooseOpening(name: string) {
+  const options = captionOpenings(name)
+  if (!isOpenAIConfigured()) return options[0]
+  try {
+    const response = await getOpenAIClient().chat.completions.create(
+      {
+        model: process.env.OPENAI_FACEBOOK_MODEL || 'gpt-4o',
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Select the most relevant opening for this product from the numbered options. Return only its number.',
+          },
+          {
+            role: 'user',
+            content: JSON.stringify({ product: name, options: options.map((text, i) => [i + 1, text]) }),
+          },
+        ],
+        max_tokens: 8,
+      },
+      { timeout: 7000, maxRetries: 0 }
     )
-    const j = (await r.json()) as { id?: string; error?: { message: string; code: number } }
-    if (!r.ok || !j.id) {
-      throw new Error(
-        j.error?.message || `Facebook photos API failed (${r.status})`
-      )
-    }
-    return { id: j.id }
+    const result = response.choices[0]?.message.content?.trim() ?? ''
+    return /^[1-9]$/.test(result) ? (options[Number(result) - 1] ?? options[0]) : options[0]
+  } catch {
+    return options[0]
   }
+}
+export function composeFacebookCaption(
+  product: Pick<Product, 'name' | 'brandName' | 'sizeLabel'>,
+  opening: string,
+  price: number,
+  url: string
+) {
+  if (!Number.isFinite(price) || price <= 0) throw new Error('Product has no valid selling price')
+  const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
+  const name = clean(product.name)
+  const facts = [name]
+  if (product.sizeLabel && !name.toLowerCase().includes(clean(product.sizeLabel).toLowerCase()))
+    facts.push('পরিমাণ: ' + clean(product.sizeLabel))
+  if (product.brandName && !name.toLowerCase().includes(clean(product.brandName).toLowerCase()))
+    facts.push('ব্র্যান্ড: ' + clean(product.brandName))
+  if (!name || facts.some((line) => /https?:\/\/|www\./i.test(line)))
+    throw new Error('Invalid product caption fields')
+  return [
+    opening,
+    '',
+    ...facts,
+    'দাম: ৳' + price.toLocaleString('bn-BD', { maximumFractionDigits: 2 }),
+    '',
+    'Halalzi-তে অর্ডার করুন 👇',
+    url,
+  ].join('\n')
+}
+function productLink(site: string, slug: string, slot: string) {
+  if (!slug.trim() || /[/\\?#]/.test(slug) || slug === '.' || slug === '..')
+    throw new Error('Invalid product slug')
+  const url = new URL('/products/' + encodeURIComponent(slug), site)
+  url.search = new URLSearchParams({
+    utm_source: 'facebook',
+    utm_medium: 'organic_social',
+    utm_campaign: 'product_rotation',
+    utm_content: slot,
+  }).toString()
+  return url.href
+}
 
+class FacebookRejected extends Error {}
+async function publish(creds: PageCredentials, message: string, image: string | null, url: string) {
   const form = new FormData()
   form.set('message', message)
-  form.set('link', productUrl)
-  form.set('access_token', accessToken)
-  const r = await fetch(
-    `https://graph.facebook.com/${version}/${pageId}/feed`,
-    { method: 'POST', body: form }
+  form.set(image ? 'url' : 'link', image || url)
+  const res = await fetch(
+    'https://graph.facebook.com/' + graphVersion() + '/' + creds.pageId + (image ? '/photos' : '/feed'),
+    {
+      method: 'POST',
+      body: form,
+      headers: { Authorization: 'Bearer ' + creds.token },
+      signal: AbortSignal.timeout(18_000),
+    }
   )
-  const j = (await r.json()) as { id?: string; error?: { message: string } }
-  if (!r.ok || !j.id) {
-    throw new Error(j.error?.message || `Facebook feed API failed (${r.status})`)
+  const result = (await res.json()) as { id?: string; post_id?: string; error?: { code?: number } }
+  if (!res.ok || !result.id) {
+    const detail = 'Facebook publish response HTTP ' + res.status + ', code ' + (result.error?.code ?? 'unknown')
+    if (res.status >= 400 && res.status < 500 && res.status !== 408 && result.error)
+      throw new FacebookRejected(detail)
+    throw new Error(detail)
   }
-  return { id: j.id }
+  const postId = result.post_id || result.id
+  const permalink =
+    image && !result.post_id
+      ? 'https://www.facebook.com/' + result.id
+      : 'https://www.facebook.com/' + creds.pageId + '/posts/' + postId.split('_').pop()
+  return { postId, permalink }
+}
+async function updateReceipt(key: string, before: Receipt, after: Receipt) {
+  const { count } = await prisma.setting.updateMany({
+    where: { key, value: { equals: before } },
+    data: { value: after },
+  })
+  return count === 1
 }
 
-export function isFacebookMarketingConfigured(): boolean {
-  return !!getFacebookCreds() && isOpenAIConfigured()
-}
-
-export type FacebookMarketingResult = {
-  success: true
-  mode: FacebookMarketingMode
-  dryRun: boolean
-  product: { id: string; name: string; slug: string; productUrl: string }
-  message: string
-  imageUrlUsed: string | null
-  facebookPostId?: string
-}
-
-/**
- * Picks a product, generates Banglish copy with OpenAI, posts to the Facebook Page (unless dryRun).
- */
-export async function runFacebookMarketingJob(input: {
-  mode: FacebookMarketingMode
-  dryRun?: boolean
-}): Promise<FacebookMarketingResult> {
+export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMode; dryRun?: boolean }) {
   const { mode, dryRun = false } = input
-
-  if (!isOpenAIConfigured()) {
-    throw new Error('OPENAI_API_KEY is not set (required for post generation)')
-  }
-  if (!dryRun) {
-    const creds = getFacebookCreds()
-    if (!creds) {
-      throw new Error(
-        'Missing FACEBOOK_PAGE_ID and FACEBOOK_PAGE_ACCESS_TOKEN (or FB_PAGE_ACCESS_TOKEN)'
-      )
-    }
-  }
-
-  const product = await pickProductForMarketing(mode)
-  if (!product) {
-    throw new Error('No active in-stock product found to promote')
-  }
-
-  const siteBase = getSiteBaseUrl()
-  const productUrl = `${siteBase}/products/${product.slug}`
-  const effective = getEffectivePrices(productToPricing(product))
-  const message = await generatePostBody(product, productUrl, effective)
-  const imageUrl = resolveFacebookImageUrl(product.imageUrl, siteBase)
-
-  if (dryRun) {
-    return {
-      success: true,
-      mode,
-      dryRun: true,
-      product: { id: product.id, name: product.name, slug: product.slug, productUrl },
-      message,
-      imageUrlUsed: imageUrl,
-    }
-  }
-
-  const creds = getFacebookCreds()!
-  const { id: facebookPostId } = await postToFacebookPage(
-    creds.pageId,
-    creds.token,
-    message,
-    imageUrl,
-    productUrl
-  )
-
-  return {
-    success: true,
+  const creds = pageCredentials()
+  if (!creds && !dryRun) throw new Error('Missing Facebook Page configuration')
+  const page = creds?.pageId ?? 'preview'
+  const site = getSiteBaseUrl()
+  const now = new Date()
+  const slot = facebookSlot(now)
+  const key = receiptPrefix(page) + 'slot:' + slot.key
+  const skip = (reason: string) => ({
+    success: true as const,
+    skipped: true as const,
     mode,
-    dryRun: false,
-    product: { id: product.id, name: product.name, slug: product.slug, productUrl },
-    message,
-    imageUrlUsed: imageUrl,
-    facebookPostId,
+    dryRun,
+    slot: slot.key,
+    reason,
+  })
+
+  if (!dryRun && creds) {
+    const sync = await syncFacebookHistory(creds, site, now)
+    if (!sync.complete) return skip('Importing earlier Facebook posts')
+    if (slot.evening && !eveningAllowed(slot.day, sync.startedOn, process.env.FACEBOOK_EVENING_POSTS_UNTIL)) {
+      return skip('Evening trial completed')
+    }
+  }
+
+  const claim = await prisma.$transaction(
+    async (tx) => {
+      if (!dryRun) await lockPage(tx, page)
+      const history = await readReceipts(tx, page)
+      const occupied = history.find(
+        (r) =>
+          r.slot === slot.key &&
+          (r.status === 'published' ||
+            r.status === 'sending' ||
+            (r.status === 'preparing' && now.getTime() - Date.parse(r.time) < 300_000))
+      )
+      if (occupied && !dryRun) return { skip: 'Slot already claimed or published' } as const
+      const catalog = await tx.product.findMany({
+        where: eligible,
+        select: { id: true, categoryId: true, createdAt: true },
+      })
+      const choice = chooseFacebookProduct(catalog, history, now, mode)
+      if (!choice) return { skip: 'No eligible product remaining outside the repeat interval' } as const
+      const product = await tx.product.findFirst({ where: { ...eligible, id: choice.id }, select: productFields })
+      if (!product) return { skip: 'Product is no longer available' } as const
+      const record: Receipt = {
+        productId: product.id,
+        categoryId: product.categoryId,
+        slug: product.slug,
+        status: 'preparing',
+        attempt: randomUUID(),
+        time: now.toISOString(),
+        round: choice.round,
+        slot: slot.key,
+      }
+      if (!dryRun)
+        await tx.setting.upsert({ where: { key }, create: { key, value: record }, update: { value: record } })
+      return { product, record } as const
+    },
+    { timeout: 20_000 }
+  )
+  if ('skip' in claim) return skip(claim.skip!)
+  const { product, record } = claim
+  let sending: Receipt | undefined
+  try {
+    const url = productLink(site, product.slug, slot.key)
+    const [opening, head] = await Promise.all([
+      chooseOpening(product.name),
+      fetch(url, { method: 'HEAD', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(9000) }),
+    ])
+    if (!head.ok) throw new Error('Storefront product link returned HTTP ' + head.status)
+    const fresh = await loadProduct(product.id)
+    if (
+      !fresh ||
+      fresh.name !== product.name ||
+      fresh.slug !== product.slug ||
+      fresh.categoryId !== product.categoryId
+    ) {
+      throw new Error('Product changed during preparation')
+    }
+    const message = composeFacebookCaption(fresh, opening, getEffectivePrices(fresh).price, url)
+    const imageUrlUsed = resolveFacebookImageUrl(fresh.imageUrl, site)
+    const result = {
+      success: true as const,
+      mode,
+      dryRun,
+      product: { id: fresh.id, name: fresh.name, slug: fresh.slug, productUrl: url },
+      message,
+      imageUrlUsed,
+    }
+    if (dryRun) return result
+    const dispatch: Receipt = { ...record, status: 'sending', time: new Date().toISOString() }
+    if (!(await updateReceipt(key, record, dispatch))) return skip('Reservation changed before dispatch')
+    sending = dispatch
+    const posted = await publish(creds!, message, imageUrlUsed, url)
+    const confirmed: Receipt = { ...dispatch, status: 'published', ...posted }
+    if (!(await updateReceipt(key, dispatch, confirmed)))
+      throw new Error('Check published Facebook history for this slot')
+    return { ...result, facebookPostId: posted.postId, permalink: posted.permalink }
+  } catch (error) {
+    // A timeout after dispatch may mean Facebook accepted the post. Keep its claim
+    // until a subsequent read of published_posts confirms it; never blindly resend.
+    if (!dryRun && (!sending || error instanceof FacebookRejected)) {
+      await updateReceipt(key, sending ?? record, { ...record, status: 'rejected' })
+    }
+    throw error
   }
 }
