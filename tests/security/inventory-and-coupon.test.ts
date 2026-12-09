@@ -1,11 +1,44 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { reserveOrderInventory } from '@/lib/order-inventory'
+import { reserveOrderInventory, restoreOrderInventory } from '@/lib/order-inventory'
 import { generateOrderNumber } from '@/lib/utils'
 import { lockCouponUsageForUser } from '@/lib/coupon-usage-lock'
 
 describe('atomic inventory reservation', () => {
+  it('claims and restores only the selected variant', async () => {
+    const a = { stock: 3, inStock: true }
+    const b = { stock: 2, inStock: true }
+    const variantDelegate = {
+      updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+        const line = where.id === 'variant-a' ? a : b
+        const mutation = data.stockQuantity as { decrement?: number; increment?: number } | undefined
+        if (mutation?.decrement) {
+          if (!line.inStock || line.stock < mutation.decrement) return { count: 0 }
+          line.stock -= mutation.decrement
+          if (line.stock === 0) line.inStock = false
+          return { count: 1 }
+        }
+        if (mutation?.increment) {
+          line.stock += mutation.increment
+          line.inStock = true
+          return { count: 1 }
+        }
+        return { count: 0 }
+      },
+    }
+    const productDelegate = { updateMany: vi.fn(async () => ({ count: 1 })) }
+    const tx = { medicine: productDelegate, product: productDelegate, productVariant: variantDelegate }
+
+    await reserveOrderInventory(tx, [{ productId: 'product-1', variantId: 'variant-a', quantity: 2 }])
+    expect(a.stock).toBe(1)
+    expect(b.stock).toBe(2)
+
+    await restoreOrderInventory(tx, [{ productId: 'product-1', variantId: 'variant-a', quantity: 2 }])
+    expect(a.stock).toBe(3)
+    expect(b.stock).toBe(2)
+    expect(productDelegate.updateMany).not.toHaveBeenCalled()
+  })
   it('allows exactly one of ten concurrent claims when stock is one', async () => {
     let stock = 1
     let inStock = true
@@ -92,5 +125,19 @@ describe('coupon and order-number race guards', () => {
     const numbers = Array.from({ length: 10_000 }, generateOrderNumber)
     expect(new Set(numbers).size).toBe(numbers.length)
     expect(numbers.every((value) => /^ORD-[A-Z0-9]+-[A-F0-9]{8}$/.test(value))).toBe(true)
+  })
+
+  it('uses and snapshots variant-specific price and variant id', () => {
+    const quoteSource = fs.readFileSync(
+      path.resolve(__dirname, '..', '..', 'lib', 'order-pricing-quote.ts'),
+      'utf8',
+    )
+    const orderSource = fs.readFileSync(
+      path.resolve(__dirname, '..', '..', 'app', 'api', 'orders', 'route.ts'),
+      'utf8',
+    )
+    expect(quoteSource).toContain('variant.sellingPrice')
+    expect(orderSource).toContain('variant?.sellingPrice')
+    expect(orderSource).toContain('variantId: item.variantId')
   })
 })

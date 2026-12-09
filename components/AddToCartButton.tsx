@@ -93,6 +93,7 @@ export function AddToCartButton({
       sellingUnitType,
       unitQuantity,
       baseUnitLabelBn,
+      stockQuantity,
     });
 
     trackAddToCart(
@@ -119,8 +120,8 @@ export function AddToCartButton({
   const handleIncrease = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!itemId) return;
-    updateQuantity(itemId, cartQty + 1);
+    if (!itemId || cartQty >= stockQuantity) return;
+    updateQuantity(itemId, Math.min(cartQty + 1, stockQuantity));
   };
 
   const handleDecrease = (e: React.MouseEvent) => {

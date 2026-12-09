@@ -625,6 +625,7 @@ model OrderItem {
   // Product reference (new, will be used after migration in Phase 2)
   productId String?
   product   Product? @relation(fields: [productId], references: [id])
+  variantId String?
 
   // Medicine reference (legacy, keep for backward compatibility during Phase 1)
   medicineId String?

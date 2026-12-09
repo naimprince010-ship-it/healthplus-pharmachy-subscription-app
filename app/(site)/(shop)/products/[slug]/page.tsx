@@ -265,7 +265,7 @@ export default async function ProductPage({ params }: Props) {
         name={p.name}
         url={canonical}
       />
-      <div className="bg-slate-50 pb-28 lg:pb-16">
+      <div className="bg-slate-50 pb-6 lg:pb-16">
         <div className="mx-auto max-w-[1320px] px-4 py-4 sm:px-6 lg:py-8">
           <nav
             aria-label="Breadcrumb"

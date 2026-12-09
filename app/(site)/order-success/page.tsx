@@ -76,10 +76,7 @@ function OrderSuccessContent() {
     }
   }, [router])
 
-  // Format order ID for display (e.g., ORD-9823)
-  const displayOrderId = orderId.startsWith('ORD-') 
-    ? orderId 
-    : `ORD-${orderId.slice(-4).toUpperCase()}`
+  const displayOrderId = searchParams.get('orderNumber') || orderId
 
   // Format payment method for display
   const paymentMethodDisplay = paymentMethod === 'BKASH' 

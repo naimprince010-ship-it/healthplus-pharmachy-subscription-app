@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { X, ShoppingBag, Truck, Gift, Zap, ChevronDown } from "lucide-react";
-import { useCart, type CartItem } from "@/contexts/CartContext";
+import { getCartItemKey, useCart, type CartItem } from "@/contexts/CartContext";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { getStorefrontImageUrl } from "@/lib/image-url";
 import { trackToastViewCart } from "@/lib/trackEvent";
@@ -64,6 +64,7 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
     itemCount,
     isDrawerOpen,
     closeDrawer,
+    refreshStock,
   } = useCart();
 
   const [bestSellers, setBestSellers] = useState<BestSellerProduct[]>([]);
@@ -87,6 +88,7 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
       if (e.key === "Escape") closeDrawer();
     };
     if (isDrawerOpen) {
+      void refreshStock();
       document.addEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "hidden";
     }
@@ -250,11 +252,7 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
           ) : (
             <>
               {items.map((item, index) => {
-                const itemId =
-                  item.medicineId ||
-                  item.productId ||
-                  item.membershipPlanId ||
-                  item.id;
+                const itemId = getCartItemKey(item);
                 const productLink = getProductLink(item);
                 const { pill, thumb } = categoryVisuals(
                   item.category,
@@ -349,6 +347,10 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
                           onClick={() =>
                             updateQuantity(itemId, item.quantity + 1)
                           }
+                          disabled={
+                            item.stockQuantity !== undefined &&
+                            item.quantity >= item.stockQuantity
+                          }
                           className="flex w-7 items-center justify-center bg-gray-50 text-sm text-gray-900 hover:bg-gray-100"
                           aria-label="পরিমাণ বাড়ান"
                         >
@@ -356,6 +358,12 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
                         </button>
                       </div>
                     </div>
+                    {item.stockQuantity !== undefined &&
+                      item.quantity >= item.stockQuantity && (
+                        <p className="col-span-2 text-xs font-semibold text-red-700">
+                          সর্বোচ্চ স্টক: {item.stockQuantity.toLocaleString("bn-BD")}টি
+                        </p>
+                      )}
                   </div>
                 );
               })}

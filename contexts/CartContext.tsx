@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react'
 
 // Cart version - increment this when cart structure changes or pricing updates require clearing old carts
 // Version 4: Add unitLabelBn for dynamic unit labels (strip/pack/bottle/piece)
@@ -29,8 +29,17 @@ export interface CartItem {
   sellingUnitType?: SellingUnitType
   unitQuantity?: number
   baseUnitLabelBn?: string
+  stockQuantity?: number
   // Membership-specific fields
   durationDays?: number
+}
+
+export function getCartItemKey(item: CartItem): string {
+  if (item.membershipPlanId) return `membership:${item.membershipPlanId}`
+  if (item.variantId) return `variant:${item.variantId}`
+  if (item.medicineId) return `medicine:${item.medicineId}`
+  if (item.productId) return `product:${item.productId}`
+  return `item:${item.id}`
 }
 
 // Helper function to build unit label in Bangla
@@ -94,6 +103,7 @@ interface CartContextType {
   openDrawer: () => void
   closeDrawer: () => void
   isInitialized: boolean
+  refreshStock: () => Promise<void>
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined)
@@ -103,9 +113,49 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([])
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
   const [isInitialized, setIsInitialized] = useState(false)
+  const inventoryRequestRef = useRef<Promise<void> | null>(null)
   
-  const openDrawer = () => setIsDrawerOpen(true)
-  const closeDrawer = () => setIsDrawerOpen(false)
+  const openDrawer = useCallback(() => setIsDrawerOpen(true), [])
+  const closeDrawer = useCallback(() => setIsDrawerOpen(false), [])
+
+  const refreshStock = useCallback(async () => {
+    if (typeof window === 'undefined' || inventoryRequestRef.current) return
+    const run = (async () => {
+    try {
+      const productIds = [...new Set(items.flatMap((item) =>
+        item.productId ? [item.productId] : []
+      ))]
+      if (productIds.length === 0) return
+      const response = await fetch(`/api/cart/inventory?productIds=${encodeURIComponent(productIds.join(','))}`, {
+        cache: 'no-store',
+      })
+      if (!response.ok) return
+      const data = await response.json() as {
+        products?: Record<string, { stockQuantity: number }>
+        variants?: Record<string, { stockQuantity: number }>
+      }
+      setItems((prevItems) => prevItems.map((item) => {
+        const stock = item.variantId
+          ? data.variants?.[item.variantId]?.stockQuantity
+          : item.productId
+            ? data.products?.[item.productId]?.stockQuantity
+            : undefined
+        if (stock === undefined) return item
+        const normalizedStock = Math.max(0, Math.floor(stock))
+        return {
+          ...item,
+          stockQuantity: normalizedStock,
+          quantity: normalizedStock > 0 ? Math.min(item.quantity, normalizedStock) : 0,
+        }
+      }).filter((item) => item.quantity > 0))
+    } catch {
+      // Keep the in-memory/cartStorage state if inventory cannot be reached.
+    }
+    })()
+    inventoryRequestRef.current = run
+    await run
+    inventoryRequestRef.current = null
+  }, [items])
 
   // Load cart from localStorage after mount to avoid hydration mismatch
   useEffect(() => {
@@ -140,6 +190,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [items, isInitialized])
 
+  useEffect(() => {
+    if (!isInitialized) return
+    void refreshStock()
+  }, [isInitialized])
+
   const addItem = (item: Omit<CartItem, 'quantity'> & { quantity?: number }) => {
     setItems((prevItems) => {
       // For membership items, only allow one membership at a time (replace existing)
@@ -171,19 +226,29 @@ export function CartProvider({ children }: { children: ReactNode }) {
             ? i.variantId === item.variantId 
             : true
           if (isMedicineMatch || (isProductMatch && isVariantMatch)) {
-            return { ...i, quantity: i.quantity + (item.quantity || 1) }
+            const stock = item.stockQuantity ?? i.stockQuantity
+            const requested = i.quantity + (item.quantity || 1)
+            return {
+              ...i,
+              stockQuantity: stock,
+              quantity: stock === undefined ? requested : Math.min(requested, Math.max(0, stock)),
+            }
           }
           return i
         })
       }
-      return [...prevItems, { ...item, quantity: item.quantity || 1 }]
+      const stock = item.stockQuantity
+      return [...prevItems, {
+        ...item,
+        quantity: stock === undefined
+          ? (item.quantity || 1)
+          : Math.min(item.quantity || 1, Math.max(0, stock)),
+      }]
     })
   }
 
   const removeItem = (itemId: string) => {
-    setItems((prevItems) => prevItems.filter((i) => 
-      i.medicineId !== itemId && i.productId !== itemId && i.membershipPlanId !== itemId
-    ))
+    setItems((prevItems) => prevItems.filter((i) => getCartItemKey(i) !== itemId))
   }
 
   const updateQuantity = (itemId: string, quantity: number) => {
@@ -193,11 +258,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
     setItems((prevItems) =>
       prevItems.map((i) => {
-        if (i.membershipPlanId === itemId) {
-          return { ...i, quantity: 1 }
-        }
-        if (i.medicineId === itemId || i.productId === itemId) {
-          return { ...i, quantity }
+        if (getCartItemKey(i) === itemId) {
+          if (i.membershipPlanId) return { ...i, quantity: 1 }
+          const normalized = i.stockQuantity === undefined
+            ? quantity
+            : Math.min(Math.max(1, quantity), Math.max(0, i.stockQuantity))
+          return { ...i, quantity: normalized }
         }
         return i
       })
@@ -225,6 +291,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         openDrawer,
         closeDrawer,
         isInitialized,
+        refreshStock,
       }}
     >
       {children}

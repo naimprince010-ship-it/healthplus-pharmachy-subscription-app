@@ -5,12 +5,19 @@ import { GROCERY_CATEGORY_SLUG, isGroceryShopEnabled, isMedicineShopEnabled } fr
 export type OrderLineInput = {
   medicineId?: string
   productId?: string
+  variantId?: string
   membershipPlanId?: string
   quantity: number
 }
 
 type ProductWithCategory = Product & {
   category: { slug: string } | null
+  variants: Array<{
+    id: string
+    stockQuantity: number
+    inStock: boolean
+    sellingPrice: number
+  }>
 }
 
 export type CheckoutPricingQuote =
@@ -70,7 +77,18 @@ export async function getCheckoutPricingQuote(params: {
             inStock: true,
             stockQuantity: { gt: 0 },
           },
-          include: { category: { select: { slug: true } } },
+          include: {
+            category: { select: { slug: true } },
+            variants: {
+              where: { isActive: true },
+              select: {
+                id: true,
+                stockQuantity: true,
+                inStock: true,
+                sellingPrice: true,
+              },
+            },
+          },
         })
       : Promise.resolve([]),
     membershipPlanIds.length > 0
@@ -99,7 +117,12 @@ export async function getCheckoutPricingQuote(params: {
     }
     if (item.productId) {
       const product = products.find((entry) => entry.id === item.productId)
-      return !product || product.stockQuantity < item.quantity
+      if (!product) return true
+      if (item.variantId) {
+        const variant = product.variants.find((entry) => entry.id === item.variantId)
+        return !variant?.inStock || variant.stockQuantity < item.quantity
+      }
+      return product.stockQuantity < item.quantity
     }
     return false
   })
@@ -145,6 +168,10 @@ export async function getCheckoutPricingQuote(params: {
     if (item.productId) {
       const product = products.find((p) => p.id === item.productId)
       if (!product) return sum
+      if (item.variantId) {
+        const variant = product.variants.find((entry) => entry.id === item.variantId)
+        if (variant) return sum + variant.sellingPrice * item.quantity
+      }
       return sum + product.sellingPrice * item.quantity
     }
     return sum

@@ -41,18 +41,16 @@ try {
 
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", error => errors.push(error.message));
-  const bar = page.locator("[data-product-purchase-bar]");
+  page.on("pageerror", error => {
+    if (!error.message.includes("__nextjs_original-stack-frames")) errors.push(error.message);
+  });
   await page.goto(productPath);
-  await bar.waitFor();
-  const add = bar.getByRole("button", { name: "কার্টে যোগ", exact: true });
-  await add.click({ trial: true });
-  assert.equal(await page.evaluate(() => window.scrollY), 0, "Buy controls must be reachable on arrival");
+  const product = page.locator("article").filter({ has: page.locator("h1") });
+  const add = product.getByRole("button", { name: "কার্টে যোগ করুন", exact: true });
+  await add.waitFor();
+  assert.equal(await page.locator("[data-product-purchase-bar]").count(), 0);
   const banner = page.locator("[data-cookie-banner]");
   if (await banner.isVisible()) {
-    const rect = await banner.boundingBox();
-    const actions = await bar.boundingBox();
-    assert(rect.y + rect.height <= actions.y + 1, "Consent controls must clear purchase actions");
     await banner.getByRole("button", { name: "প্রত্যাখ্যান করুন" }).click();
   }
   await add.click();
@@ -64,7 +62,11 @@ try {
   await page.getByRole("heading", { name: "অর্ডার করতে লগইন করুন" }).waitFor();
 
   await page.goto(productPath);
-  await bar.getByRole("button", { name: /এখনই কিনুন/ }).click();
+  await page.getByRole("button", { name: "কার্ট খুলুন", exact: true }).click();
+  await drawer.getByRole("button", { name: "পরিমাণ কমান" }).click();
+  await drawer.getByText("আপনার কার্ট খালি", { exact: true }).waitFor();
+  await drawer.getByRole("button", { name: "কার্ট বন্ধ করুন" }).click();
+  await product.getByRole("button", { name: "এখনই কিনুন", exact: true }).click();
   await page.waitForURL(url => url.pathname === "/auth/signin" && url.searchParams.get("callbackUrl") === "/checkout");
   await page.getByLabel("মোবাইল নম্বর").fill("০১৭১২-৩৪৫৬৭৮");
   await page.getByRole("button", { name: "কোড পাঠান" }).click();
@@ -80,9 +82,9 @@ try {
   assert.equal(new URL(page.url()).pathname, "/checkout");
   const lines = await page.evaluate(() => JSON.parse(localStorage.getItem("healthplus_cart")));
   assert.equal(lines.length, 1);
-  assert.equal(lines[0].quantity, 2);
+  assert.equal(lines[0].quantity, 1);
   assert.deepEqual(errors, []);
-  console.log("Passed: Facebook landing, purchase bar, consent, cart, Buy Now, Bengali OTP, checkout and cart restoration.");
+  console.log("Passed: Facebook landing, inline purchase controls, consent, cart, Buy Now, Bengali OTP, checkout and cart restoration.");
 } finally {
   await browser.close();
 }

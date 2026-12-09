@@ -63,7 +63,7 @@ export async function syncAzanStatusForOrder(orderId: string) {
       select: {
         status: true,
         items: {
-          select: { medicineId: true, productId: true, quantity: true },
+          select: { medicineId: true, productId: true, variantId: true, quantity: true },
         },
       },
     })
