@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, createContext, useContext, ReactNode } from 'react'
+import { useHydrated } from '@/lib/use-hydrated'
 
 interface PWAContextType {
   isInstalled: boolean
@@ -32,23 +33,23 @@ interface BeforeInstallPromptEvent extends Event {
 export function PWAProvider({ children }: { children: ReactNode }) {
   const [isInstalled, setIsInstalled] = useState(false)
   const [isInstallable, setIsInstallable] = useState(false)
-  const [isIOS, setIsIOS] = useState(false)
-  const [isStandalone, setIsStandalone] = useState(false)
-    const [showInstallPrompt, setShowInstallPrompt] = useState(false)
-    const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
-    const [hasUpdate, setHasUpdate] = useState(false)
-    const [swRegistration, setSwRegistration] = useState<ServiceWorkerRegistration | null>(null)
+  const mounted = useHydrated()
+  const isIOS = mounted && /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as Window & { MSStream?: unknown }).MSStream
+  const isStandalone = mounted && (window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true)
+  const [showInstallPrompt, setShowInstallPrompt] = useState(false)
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
+  const [hasUpdate, setHasUpdate] = useState(false)
+  const [swRegistration, setSwRegistration] = useState<ServiceWorkerRegistration | null>(null)
 
   useEffect(() => {
-    if (typeof window === 'undefined') return
+    if (!mounted) return
 
-    const isIOSDevice = /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as Window & { MSStream?: unknown }).MSStream
-    setIsIOS(isIOSDevice)
-
-    const isStandaloneMode = window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as Navigator & { standalone?: boolean }).standalone === true
-    setIsStandalone(isStandaloneMode)
-    setIsInstalled(isStandaloneMode)
+    let alreadyControlled = Boolean(navigator.serviceWorker?.controller)
+    const onControllerChange = () => {
+      if (alreadyControlled) window.location.reload()
+      alreadyControlled = true
+    }
 
         if ('serviceWorker' in navigator) {
           navigator.serviceWorker.register('/sw.js').then((registration) => {
@@ -75,27 +76,33 @@ export function PWAProvider({ children }: { children: ReactNode }) {
             console.error('Service Worker registration failed:', error)
           })
 
-          // Listen for controller change to reload the page
-          navigator.serviceWorker.addEventListener('controllerchange', () => {
-            window.location.reload()
-          })
+          navigator.serviceWorker.addEventListener('controllerchange', onControllerChange)
         }
+
+    const isFacebookBrowser = /FBAN\/|FBAV\/|FB_IAB\//i.test(navigator.userAgent)
+    let promptTimer: ReturnType<typeof setTimeout>
+    const schedulePrompt = (delay: number) => {
+      if (isStandalone || isFacebookBrowser) return
+      try {
+        const dismissed = Number(localStorage.getItem('pwa-install-dismissed') || 0)
+        if (Date.now() - dismissed <= 7 * 24 * 60 * 60 * 1000) return
+      } catch {
+        return
+      }
+      clearTimeout(promptTimer)
+      promptTimer = setTimeout(() => setShowInstallPrompt(true), delay)
+    }
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault()
       setDeferredPrompt(e as BeforeInstallPromptEvent)
       setIsInstallable(true)
       
-      const dismissed = localStorage.getItem('pwa-install-dismissed')
-      const dismissedTime = dismissed ? parseInt(dismissed, 10) : 0
-      const daysSinceDismissed = (Date.now() - dismissedTime) / (1000 * 60 * 60 * 24)
-      
-      if (!isStandaloneMode && daysSinceDismissed > 7) {
-        setTimeout(() => setShowInstallPrompt(true), 3000)
-      }
+      schedulePrompt(3000)
     }
 
     const handleAppInstalled = () => {
+      clearTimeout(promptTimer)
       setIsInstalled(true)
       setIsInstallable(false)
       setShowInstallPrompt(false)
@@ -105,21 +112,15 @@ export function PWAProvider({ children }: { children: ReactNode }) {
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
     window.addEventListener('appinstalled', handleAppInstalled)
 
-    if (isIOSDevice && !isStandaloneMode) {
-      const dismissed = localStorage.getItem('pwa-install-dismissed')
-      const dismissedTime = dismissed ? parseInt(dismissed, 10) : 0
-      const daysSinceDismissed = (Date.now() - dismissedTime) / (1000 * 60 * 60 * 24)
-      
-      if (daysSinceDismissed > 7) {
-        setTimeout(() => setShowInstallPrompt(true), 5000)
-      }
-    }
+    if (isIOS) schedulePrompt(5000)
 
     return () => {
+      clearTimeout(promptTimer)
+      navigator.serviceWorker?.removeEventListener('controllerchange', onControllerChange)
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
       window.removeEventListener('appinstalled', handleAppInstalled)
     }
-  }, [])
+  }, [mounted, isIOS, isStandalone])
 
   const promptInstall = async () => {
     if (deferredPrompt) {
@@ -133,10 +134,14 @@ export function PWAProvider({ children }: { children: ReactNode }) {
     }
   }
 
-    const dismissInstallPrompt = () => {
-      setShowInstallPrompt(false)
+  const dismissInstallPrompt = () => {
+    setShowInstallPrompt(false)
+    try {
       localStorage.setItem('pwa-install-dismissed', Date.now().toString())
+    } catch {
+      // The prompt stays dismissed for this visit when storage is restricted.
     }
+  }
 
     const applyUpdate = async () => {
       if (swRegistration?.waiting) {
@@ -147,7 +152,7 @@ export function PWAProvider({ children }: { children: ReactNode }) {
   return (
         <PWAContext.Provider
           value={{
-            isInstalled,
+            isInstalled: isInstalled || isStandalone,
             isInstallable,
             isIOS,
             isStandalone,

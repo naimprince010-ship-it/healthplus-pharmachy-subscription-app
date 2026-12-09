@@ -58,7 +58,6 @@ interface CartDrawerProps {
 export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
   const {
     items,
-    removeItem,
     updateQuantity,
     clearCart,
     total,
@@ -144,7 +143,8 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
       }`}
       onClick={closeDrawer}
       role="dialog"
-      aria-modal="true"
+      inert={!isDrawerOpen}
+      aria-modal={isDrawerOpen || undefined}
       aria-labelledby="cart-drawer-title"
     >
       <div

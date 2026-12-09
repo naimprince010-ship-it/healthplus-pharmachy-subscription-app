@@ -44,12 +44,15 @@ const money = (n: number) =>
 
 export function ProductPurchasePanel(p: Props) {
   const router = useRouter();
-  const { addItem, total } = useCart();
+  const { addItem, openDrawer, total } = useCart();
   const [qty, setQty] = useState(1);
   const anchor = useRef<HTMLDivElement>(null);
   const [sticky, setSticky] = useState(false);
   const [footerVisible, setFooterVisible] = useState(false);
-  const first = p.variants.find((v) => v.isDefault) ?? p.variants[0] ?? null;
+  const first = p.variants.find((v) => v.isDefault && v.stockQuantity > 0)
+    ?? p.variants.find((v) => v.stockQuantity > 0)
+    ?? p.variants.find((v) => v.isDefault)
+    ?? p.variants[0];
   const [variantId, setVariantId] = useState(first?.id ?? null);
   const variant = p.variants.find((v) => v.id === variantId) ?? first;
   const base = useMemo(
@@ -77,8 +80,8 @@ export function ProductPurchasePanel(p: Props) {
     const node = anchor.current;
     if (!node) return;
     const observer = new IntersectionObserver(
-      ([e]) => setSticky(!e.isIntersecting),
-      { rootMargin: "-90px 0px 0px" },
+      ([entry]) => setSticky(entry.intersectionRatio < 0.99),
+      { rootMargin: "-90px 0px 0px", threshold: 0.99 },
     );
     observer.observe(node);
     return () => observer.disconnect();
@@ -123,8 +126,14 @@ export function ProductPurchasePanel(p: Props) {
       source,
     );
     if (checkout) {
-      sessionStorage.setItem("halalzi_checkout_source", "buy_now");
+      try {
+        sessionStorage.setItem("halalzi_checkout_source", "buy_now");
+      } catch {
+        // Tracking storage is optional in embedded browsers.
+      }
       router.push("/checkout");
+    } else {
+      openDrawer();
     }
   };
   const remaining = p.freeDeliveryThreshold
@@ -138,7 +147,7 @@ export function ProductPurchasePanel(p: Props) {
     `${p.name}\nhttps://halalzi.com/products/${p.slug}`,
   );
   return (
-    <div ref={anchor} className="space-y-5">
+    <div className="space-y-5">
       <div>
         <div className="flex flex-wrap items-center gap-3">
           <strong className="text-3xl text-[#0B4F4A]">{money(price)}</strong>
@@ -204,7 +213,7 @@ export function ProductPurchasePanel(p: Props) {
           </button>
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div ref={anchor} className="grid gap-3 sm:grid-cols-2">
         <button
           type="button"
           disabled={out}
@@ -272,12 +281,12 @@ export function ProductPurchasePanel(p: Props) {
               </button>
             </div>
           </div>
-          <div className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-[auto_1fr_1fr] gap-2 border-t bg-white p-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] shadow-2xl lg:hidden">
+          <div data-product-purchase-bar className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-[auto_1fr_1fr] gap-2 border-t bg-white p-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] shadow-2xl lg:hidden">
             <div className="flex h-12 items-center rounded-xl border">
               <button
                 type="button"
                 onClick={() => setQty((q) => Math.max(1, q - 1))}
-                className="h-11 w-10"
+                className="h-11 w-11"
                 aria-label="পরিমাণ কমান"
               >
                 −
@@ -286,7 +295,7 @@ export function ProductPurchasePanel(p: Props) {
               <button
                 type="button"
                 onClick={() => setQty((q) => Math.min(stock, q + 1))}
-                className="h-11 w-10"
+                className="h-11 w-11"
                 aria-label="পরিমাণ বাড়ান"
               >
                 +
@@ -301,10 +310,11 @@ export function ProductPurchasePanel(p: Props) {
             </button>
             <button
               type="button"
-              onClick={() => add(true)}
-              className="h-12 rounded-xl bg-[#C2410C] text-sm font-bold text-white"
+              onClick={() => add(true, "sticky_bar")}
+              className="flex min-h-12 flex-col items-center justify-center rounded-xl bg-[#C2410C] px-1 text-sm font-bold leading-tight text-white"
             >
               এখনই কিনুন
+              <span className="text-xs">{money(price * qty)}</span>
             </button>
           </div>
         </>
