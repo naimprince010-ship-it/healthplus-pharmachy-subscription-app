@@ -11,6 +11,7 @@ vi.mock('@/lib/prisma', () => ({
     return fixture.db
   },
 }))
+vi.mock('@/lib/facebook-story-image', () => ({ productStoryPhoto: async () => Buffer.from('test story photo') }))
 const dbUrl = process.env.FB_TEST_DATABASE_URL
 describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked external services', () => {
   const fakePage = '108000000000001'
@@ -24,6 +25,7 @@ describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked e
     },
   ]
   const sent: string[] = []
+  const stories: string[] = []
   let simulatedFailure = false
   let stockChange = false
   beforeAll(async () => {
@@ -69,7 +71,12 @@ describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked e
           })
         return new Response(null, { status: 200 })
       }
+      if (url.hostname === 'graph.facebook.com' && url.pathname.endsWith('/photo_stories')) {
+        stories.push(String((init.body as URLSearchParams).get('photo_id')))
+        return Response.json({ success: true, post_id: 'story-' + stories.length })
+      }
       if (url.hostname === 'graph.facebook.com' && url.pathname.endsWith('/photos') && init.method === 'POST') {
+        if ((init.body as FormData).get('published') === 'false') return Response.json({ id: 'staged-' + sent.length })
         const message = String((init.body as FormData).get('message'))
         sent.push(message)
         if (simulatedFailure) throw new Error('lost response')
@@ -93,6 +100,7 @@ describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked e
     expect(await fixture.db!.setting.count()).toBe(0)
     await Promise.all([run(), run()])
     expect(sent).toHaveLength(1)
+    expect(stories).toEqual(['staged-1'])
     expect(sent[0]).toContain('দাম: ৳৫৫০')
     const links = sent[0].match(/https?:\/\/\S+/g) ?? []
     expect(links).toHaveLength(1)
@@ -123,6 +131,7 @@ describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked e
       where: { key: 'facebook-publication:' + fakePage + ':slot:' + facebookSlot(new Date()).key },
     })
     expect(recovered?.value).toMatchObject({ status: 'published', postId: fakePage + '_3' })
+    expect(stories).toEqual(['staged-1', 'staged-2'])
     vi.setSystemTime(new Date('2026-12-10T03:00:00Z'))
     stockChange = true
     await expect(run()).rejects.toThrow('Product changed')

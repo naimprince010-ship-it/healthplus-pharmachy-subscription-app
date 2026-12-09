@@ -21,11 +21,18 @@ export async function FacebookPostReport() {
       orderBy: { updatedAt: 'desc' },
     })
     const published = new Set<string>()
+    const storyWarnings: string[] = []
     const ordersById = new Map<string, string>()
     for (const row of rows) {
       if (receipts && row.key.startsWith(receipts)) {
         const receipt = receiptSchema.safeParse(row.value)
-        if (receipt.success && receipt.data.status === 'published') published.add(receipt.data.slot)
+        if (receipt.success && receipt.data.status === 'published') {
+          published.add(receipt.data.slot)
+          const { story, slot, time } = receipt.data
+          if (story?.status === 'failed') storyWarnings.push(slot + ' — স্টোরি প্রকাশ ব্যর্থ হয়েছে।')
+          else if (story && story.status !== 'published' && story.status !== 'skipped' && Date.now() - Date.parse(time) > 5 * 60_000)
+            storyWarnings.push(slot + ' — স্টোরি প্রকাশ নিশ্চিত হয়নি। Meta Business Suite-এ যাচাই করুন।')
+        }
       }
       if (row.key.startsWith(facebookOrderPrefix) && typeof row.value === 'string')
         ordersById.set(row.key.slice(facebookOrderPrefix.length), row.value)
@@ -43,6 +50,7 @@ export async function FacebookPostReport() {
     return (
       <section className="mb-6 rounded-lg border bg-white p-5" aria-label="ফেসবুক পোস্টের ফলাফল">
         <h2 className="text-lg font-semibold">ফেসবুক পোস্টের ফলাফল</h2>
+        {storyWarnings.map((message) => <p key={message} role="alert" className="mt-2 text-red-800">{message}</p>)}
         {alerts.map((row) => (
           <p role="alert" className="mt-2 text-red-800" key={row.key}>
             {row.key.slice(facebookAlertPrefix.length)} —{' '}

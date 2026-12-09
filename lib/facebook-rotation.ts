@@ -10,6 +10,15 @@ export const receiptSchema = z.object({
   slot: z.string(),
   time: z.string().datetime(),
   status: z.enum(['preparing', 'sending', 'published', 'rejected']),
+  // Older and imported feed receipts have no Story and must never be backfilled.
+  story: z.discriminatedUnion('status', [
+    z.object({ status: z.literal('pending') }),
+    z.object({ status: z.literal('preparing'), attempt: z.string(), time: z.string().datetime() }),
+    z.object({ status: z.literal('sending'), photoId: z.string() }),
+    z.object({ status: z.literal('published'), postId: z.string() }),
+    z.object({ status: z.literal('failed') }),
+    z.object({ status: z.literal('skipped') }),
+  ]).optional(),
   attempt: z.string().optional(),
   postId: z.string().optional(),
   permalink: z.string().optional(),

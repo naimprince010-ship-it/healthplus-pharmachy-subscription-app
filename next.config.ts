@@ -14,6 +14,9 @@ const mediaRemotePattern = (() => {
 const nextConfig: NextConfig = {
   serverExternalPackages: ['@prisma/client', 'bcryptjs'],
   turbopack: {},
+  outputFileTracingIncludes: {
+    '/api/cron/facebook-marketing': ['./app/fonts/hind-siliguri-600-*.woff2'],
+  },
   // Medicine is no longer sold: send old /medicines links (Google, bookmarks) to the product catalogue.
   async redirects() {
     if (isMedicineShopEnabled()) return []
