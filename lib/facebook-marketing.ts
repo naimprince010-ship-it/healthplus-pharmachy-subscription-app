@@ -1,3 +1,5 @@
+import { publishProductStory } from './facebook-stories'
+import { productStoryPhoto } from './facebook-story-image'
 import { randomUUID } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { getOpenAIClient, isOpenAIConfigured } from '@/lib/openai'
@@ -216,6 +218,15 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
   const now = new Date()
   const slot = facebookSlot(now)
   const key = receiptPrefix(page) + 'slot:' + slot.key
+  const storiesEnabled = process.env.FACEBOOK_PRODUCT_STORIES !== 'false'
+  async function storyForFeed(receipt: Receipt) {
+    if (!creds || !storiesEnabled || !receipt.story) return 'skipped'
+    return publishProductStory(creds, key, receipt, async () => {
+      const current = await loadProduct(receipt.productId)
+      if (!current?.imageUrl?.trim() || current.slug !== receipt.slug) return null
+      return productStoryPhoto(site, current.imageUrl, current.name, getEffectivePrices(current).price)
+    })
+  }
   const skip = (reason: string) => ({
     success: true as const,
     skipped: true as const,
@@ -244,7 +255,10 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
             r.status === 'sending' ||
             (r.status === 'preparing' && now.getTime() - Date.parse(r.time) < 300_000))
       )
-      if (occupied && !dryRun) return { skip: 'Slot already claimed or published' } as const
+      if (occupied && !dryRun) {
+        const { key: occupiedKey, ...receipt } = occupied
+        return { skip: 'Slot already claimed or published', resume: occupiedKey === key ? receipt : undefined } as const
+      }
       const catalog = await tx.product.findMany({
         where: eligible,
         select: { id: true, categoryId: true, createdAt: true },
@@ -258,6 +272,7 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
         categoryId: product.categoryId,
         slug: product.slug,
         status: 'preparing',
+        ...(storiesEnabled ? { story: { status: 'pending' as const } } : {}),
         attempt: randomUUID(),
         time: now.toISOString(),
         round: choice.round,
@@ -269,7 +284,13 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
     },
     { timeout: 20_000 }
   )
-  if ('skip' in claim) return skip(claim.skip!)
+  if ('skip' in claim) {
+    const result = skip(claim.skip!)
+    if (claim.resume?.status === 'published' && claim.resume.story) {
+      return { ...result, story: await storyForFeed(claim.resume) }
+    }
+    return result
+  }
   const { product, record } = claim
   let sending: Receipt | undefined
   try {
@@ -306,7 +327,7 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
     const confirmed: Receipt = { ...dispatch, status: 'published', ...posted }
     if (!(await updateReceipt(key, dispatch, confirmed)))
       throw new Error('Check published Facebook history for this slot')
-    return { ...result, facebookPostId: posted.postId, permalink: posted.permalink }
+    return { ...result, facebookPostId: posted.postId, permalink: posted.permalink, story: await storyForFeed(confirmed) }
   } catch (error) {
     // A timeout after dispatch may mean Facebook accepted the post. Keep its claim
     // until a subsequent read of published_posts confirms it; never blindly resend.
