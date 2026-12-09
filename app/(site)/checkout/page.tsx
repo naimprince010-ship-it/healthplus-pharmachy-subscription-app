@@ -84,7 +84,7 @@ const DEFAULT_SETTINGS: CheckoutSettings = {
 export default function CheckoutPage() {
   const router = useRouter();
   const { data: session, status } = useSession();
-  const { items, total, clearCart } = useCart();
+  const { items, total, clearCart, isInitialized } = useCart();
   const checkoutRequestId = useRef<string | null>(null);
   const checkoutViewTracked = useRef(false);
   const [zones, setZones] = useState<Zone[]>([]);
@@ -125,21 +125,20 @@ export default function CheckoutPage() {
   const [addressNotice, setAddressNotice] = useState("");
 
   useEffect(() => {
-    // Wait until session has finished loading before checking auth
-    if (status === "loading") {
+    if (status === "loading" || !isInitialized) {
       return;
     }
 
     // If no session after loading is done, redirect to signin
     if (!session) {
-      router.push("/auth/signin?redirect=/checkout");
+      router.replace("/auth/signin?callbackUrl=/checkout");
       return;
     }
 
     // Only redirect to cart if cart is empty AND we haven't just submitted an order
     // This prevents the redirect race condition when clearCart() is called after order submission
     if (items.length === 0 && !hasSubmittedOrder) {
-      router.push("/cart");
+      router.replace("/cart");
       return;
     }
 
@@ -151,8 +150,13 @@ export default function CheckoutPage() {
     }));
     if (!checkoutViewTracked.current && ga4Items.length > 0) {
       checkoutViewTracked.current = true;
-      const source = sessionStorage.getItem("halalzi_checkout_source") || "cart";
-      sessionStorage.removeItem("halalzi_checkout_source");
+      let source = "cart";
+      try {
+        source = sessionStorage.getItem("halalzi_checkout_source") || source;
+        sessionStorage.removeItem("halalzi_checkout_source");
+      } catch {
+        // Checkout still works when the browser restricts tracking storage.
+      }
       trackBeginCheckout(ga4Items, total, source);
     }
 
@@ -183,7 +187,7 @@ export default function CheckoutPage() {
         }
       })
       .catch((err) => console.error("Failed to fetch cart settings:", err));
-  }, [status, session, items, router, total, hasSubmittedOrder]);
+  }, [status, session, isInitialized, items, router, total, hasSubmittedOrder]);
 
   useEffect(() => {
     fetch("/api/locations")
@@ -546,7 +550,7 @@ export default function CheckoutPage() {
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
   // Show loading state while session is being fetched
-  if (status === "loading") {
+  if (status === "loading" || !isInitialized) {
     return (
       <div className="min-h-screen bg-gray-100">
         <div className="sticky top-0 z-50 bg-white border-b border-gray-200 lg:hidden">

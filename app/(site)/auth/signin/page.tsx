@@ -3,29 +3,20 @@
 import { useState, useEffect, Suspense } from 'react'
 import { signIn, getSession, useSession } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
-import { z } from 'zod'
 import { Loader2 } from 'lucide-react'
-import { LoginSettings, DEFAULT_LOGIN_SETTINGS, fetchSettings } from '@/lib/admin/settings'
+import { isValidEmail, isValidPhone, normalizeBDPhone } from '@/lib/utils'
 
-const signinSchema = z.object({
-  identifier: z
-    .string()
-    .min(1, 'Email or phone is required')
-    .refine(
-      (val) => {
-        const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)
-        const isBdPhone = /^(?:\+?8801|01|1)[3-9]\d{8}$/.test(val.replace(/[\s-]/g, ''))
-        return isEmail || isBdPhone
-      },
-      { message: 'Enter a valid email or Bangladesh phone number' }
-    ),
-  password: z.string().min(1, 'Password is required'),
-})
+function latinDigits(value: string) {
+  return value.replace(/[০-৯]/g, digit => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+}
 
 function SignInForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const requestedPath = searchParams.get('callbackUrl') ?? (searchParams.get('redirect') === '/checkout' ? '/checkout' : null)
+  const returnPath = requestedPath && /^\/(?!\/)/.test(requestedPath) && requestedPath !== '/' && !/[\\\s]/.test(requestedPath)
+    ? requestedPath : null
+  const isCheckout = returnPath === '/checkout'
   const { data: session, status } = useSession()
   const [formData, setFormData] = useState({
     identifier: '',
@@ -40,18 +31,11 @@ function SignInForm() {
   useEffect(() => {
     if (status !== 'authenticated' || !session?.user) return
 
-    const callbackUrl = searchParams.get('callbackUrl')
-    const isValidCallback = callbackUrl && callbackUrl.startsWith('/') && !callbackUrl.startsWith('//')
-    const destination =
-      isValidCallback && callbackUrl !== '/'
-        ? callbackUrl
-        : session.user.role === 'ADMIN'
-          ? '/admin'
-          : '/dashboard'
+    const destination = returnPath ?? (session.user.role === 'ADMIN' ? '/admin' : '/dashboard')
 
     router.replace(destination)
     router.refresh()
-  }, [router, searchParams, session, status])
+  }, [router, returnPath, session, status])
 
   const handleSendOTP = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -60,12 +44,13 @@ function SignInForm() {
     setIsLoading(true)
 
     // Basic phone validation before sending
-    const isBdPhone = /^(?:\+?8801|01|1)[3-9]\d{8}$/.test(formData.identifier.replace(/[\s-]/g, ''))
+    const phone = latinDigits(formData.identifier)
+    const isBdPhone = isValidPhone(phone)
     // Also allow email for admin fallback
-    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.identifier)
+    const isEmail = isValidEmail(formData.identifier)
 
     if (!isBdPhone && !isEmail) {
-      setErrors({ identifier: 'Enter a valid Bangladesh phone number' })
+      setErrors({ identifier: 'সঠিক বাংলাদেশি মোবাইল নম্বর দিন।' })
       setIsLoading(false)
       return
     }
@@ -81,13 +66,13 @@ function SignInForm() {
       const response = await fetch('/api/auth/otp/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: formData.identifier }),
+        body: JSON.stringify({ phone: normalizeBDPhone(phone) }),
       })
 
       const data = await response.json()
 
       if (!response.ok) {
-        setServerError(data.error || 'Failed to send OTP')
+        setServerError(data.error || 'কোড পাঠানো যায়নি। আবার চেষ্টা করুন।')
         setIsLoading(false)
         return
       }
@@ -96,7 +81,7 @@ function SignInForm() {
       setStep(2)
     } catch (error) {
       console.error('Send OTP error:', error)
-      setServerError('An error occurred while sending OTP.')
+      setServerError('কোড পাঠানো যায়নি। আবার চেষ্টা করুন।')
     } finally {
       setIsLoading(false)
     }
@@ -108,7 +93,7 @@ function SignInForm() {
     setServerError('')
     setIsLoading(true)
 
-    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.identifier)
+    const isEmail = isValidEmail(formData.identifier)
 
     try {
       let result
@@ -123,7 +108,7 @@ function SignInForm() {
       } else {
         // Normal user OTP login
         if (!/^\d{6}$/.test(formData.password)) {
-          setErrors({ password: 'OTP must be 6 digits' })
+          setErrors({ password: '৬ সংখ্যার কোডটি দিন।' })
           setIsLoading(false)
           return
         }
@@ -136,16 +121,13 @@ function SignInForm() {
       }
 
       if (result?.error) {
-        setServerError(isEmail ? 'Invalid admin credentials' : 'Invalid or expired OTP')
+        setServerError(isEmail ? 'Invalid admin credentials' : 'কোডটি ভুল অথবা এর মেয়াদ শেষ।')
         setIsLoading(false)
         return
       }
 
-      const callbackUrl = searchParams.get('callbackUrl')
-      const isValidCallback = callbackUrl && callbackUrl.startsWith('/') && !callbackUrl.startsWith('//')
-
-      if (isValidCallback && callbackUrl !== '/') {
-        router.push(callbackUrl)
+      if (returnPath) {
+        router.replace(returnPath)
         router.refresh()
         return
       }
@@ -166,12 +148,12 @@ function SignInForm() {
       router.refresh()
     } catch (error) {
       console.error('Sign in error:', error)
-      setServerError('An error occurred. Please try again.')
+      setServerError('লগইন করা যায়নি। আবার চেষ্টা করুন।')
       setIsLoading(false)
     }
   }
 
-  const isEmailAdmin = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.identifier)
+  const isEmailAdmin = isValidEmail(formData.identifier)
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-teal-50 via-white to-orange-50 px-4 py-12 sm:px-6 lg:px-8 relative overflow-hidden">
@@ -190,16 +172,16 @@ function SignInForm() {
             </div>
           </div>
           <h2 className="mt-5 text-center text-3xl font-extrabold tracking-tight text-gray-900">
-            Welcome Back
+            {isCheckout ? 'অর্ডার করতে লগইন করুন' : 'Halalzi-তে লগইন করুন'}
           </h2>
           <p className="mt-2 text-center text-sm text-gray-500">
-            Sign in to access your Halalzi account
+            {isCheckout ? 'মোবাইল নম্বর যাচাই করলেই চেকআউটে ফিরে যাবেন।' : 'আপনার মোবাইল নম্বর দিয়ে প্রবেশ করুন।'}
           </p>
         </div>
 
         <form className="mt-8 space-y-6" onSubmit={step === 1 ? handleSendOTP : handleVerifyOTP}>
           {serverError && (
-            <div className="rounded-md bg-red-50 p-4">
+            <div role="alert" className="rounded-md bg-red-50 p-4">
               <p className="text-sm text-red-800">{serverError}</p>
             </div>
           )}
@@ -208,13 +190,13 @@ function SignInForm() {
             {step === 1 ? (
               <div>
                 <label htmlFor="identifier" className="block text-sm font-medium text-gray-700">
-                  Phone Number
+                  মোবাইল নম্বর
                 </label>
                 <input
                   id="identifier"
                   name="identifier"
                   type="tel"
-                  autoComplete="username"
+                  autoComplete={isCheckout ? 'tel' : 'username'}
                   required
                   value={formData.identifier}
                   onChange={(e) =>
@@ -231,14 +213,14 @@ function SignInForm() {
               <div>
                 <div className="flex justify-between items-center text-sm font-medium text-gray-700">
                   <label htmlFor="password">
-                    {isEmailAdmin ? 'Admin Password' : 'Enter 6-digit Verification Code (OTP)'}
+                    {isEmailAdmin ? 'Admin Password' : 'এসএমএসের ৬ সংখ্যার কোড'}
                   </label>
                   <button
                     type="button"
                     onClick={() => setStep(1)}
                     className="text-teal-600 hover:underline text-xs"
                   >
-                    Change {isEmailAdmin ? 'Email' : 'Number'}
+                    {isEmailAdmin ? 'Change email' : 'নম্বর বদলান'}
                   </button>
                 </div>
                 <input
@@ -251,7 +233,7 @@ function SignInForm() {
                   onChange={(e) => {
                     const value = isEmailAdmin
                       ? e.target.value
-                      : e.target.value.replace(/\D/g, '').slice(0, 6)
+                      : latinDigits(e.target.value).replace(/\D/g, '').slice(0, 6)
                     setFormData({ ...formData, password: value })
                   }}
                   className="mt-2 block w-full tracking-widest text-center rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-gray-900 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-teal-500/10 sm:text-lg transition-all"
@@ -261,7 +243,7 @@ function SignInForm() {
                 />
                 {!isEmailAdmin && (
                   <p className="mt-2 text-xs text-center text-gray-500">
-                    Sent to {formData.identifier}
+                    {formData.identifier} নম্বরে কোড পাঠানো হয়েছে।
                   </p>
                 )}
                 {errors.password && (
@@ -278,7 +260,7 @@ function SignInForm() {
               className="group relative flex w-full items-center justify-center gap-2 rounded-xl bg-cta px-4 py-3.5 text-sm font-bold text-white transition-all hover:bg-cta-dark hover:shadow-[0_4px_12px_rgba(249,115,22,0.25)] hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none"
             >
               {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-              {isLoading ? 'Please wait...' : step === 1 ? 'Send OTP' : 'Verify & Login'}
+              {isLoading ? 'অপেক্ষা করুন…' : step === 1 ? 'কোড পাঠান' : isEmailAdmin ? 'Sign in' : isCheckout ? 'যাচাই করে চেকআউটে যান' : 'যাচাই করে লগইন করুন'}
             </button>
           </div>
         </form>

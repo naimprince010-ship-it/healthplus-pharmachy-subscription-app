@@ -112,33 +112,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (typeof window === 'undefined') return
 
     const currentVersion = String(CART_VERSION)
-    const savedVersion = localStorage.getItem('healthplus_cart_version')
-
-    if (savedVersion !== currentVersion) {
-      // Version mismatch - clear old cart data to ensure fresh pricing
-      localStorage.removeItem('healthplus_cart')
-      localStorage.setItem('healthplus_cart_version', currentVersion)
-      setIsInitialized(true)
-      return
-    }
-
-    const savedCart = localStorage.getItem('healthplus_cart')
-    if (savedCart) {
-      try {
-        setItems(JSON.parse(savedCart))
-      } catch (error) {
-        console.error('Failed to parse cart from localStorage:', error)
-        // Clear corrupted cart data
+    try {
+      if (localStorage.getItem('healthplus_cart_version') !== currentVersion) {
         localStorage.removeItem('healthplus_cart')
+        localStorage.setItem('healthplus_cart_version', currentVersion)
+      } else {
+        const savedCart = localStorage.getItem('healthplus_cart')
+        if (savedCart) {
+          const restored = JSON.parse(savedCart)
+          if (Array.isArray(restored)) setItems(restored)
+        }
       }
+    } catch {
+      // The current tab can still keep a cart when storage is unavailable.
+    } finally {
+      setIsInitialized(true)
     }
-    setIsInitialized(true)
   }, [])
 
   // Save cart to localStorage whenever items change (but only after initialization)
   useEffect(() => {
-    if (isInitialized) {
+    if (!isInitialized) return
+    try {
       localStorage.setItem('healthplus_cart', JSON.stringify(items))
+    } catch {
+      // Keep the in-memory cart if the browser denies or runs out of storage.
     }
   }, [items, isInitialized])
 

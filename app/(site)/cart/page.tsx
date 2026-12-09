@@ -67,7 +67,7 @@ const BTN_ADD_TO_CART_ORANGE =
   'flex w-full items-center justify-center gap-1 rounded-lg bg-orange-500 px-1.5 py-2 text-[10px] font-semibold text-white transition-all duration-200 hover:bg-orange-600 hover:shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-1 sm:gap-1.5 sm:px-2 sm:text-xs lg:text-sm'
 
 export default function CartPage() {
-  const { items, removeItem, updateQuantity, clearCart, total, itemCount, isInitialized, addItem } = useCart()
+  const { items, removeItem, updateQuantity, total, itemCount, isInitialized, addItem } = useCart()
   const { isInWishlist, toggleWishlist } = useWishlist()
   const { data: session, status } = useSession()
   const router = useRouter()
@@ -147,6 +147,7 @@ export default function CartPage() {
 
   // Gate content behind readiness check to avoid hydration mismatch
   const isReady = isInitialized && status !== 'loading'
+  const checkoutHref = session ? '/checkout' : '/auth/signin?callbackUrl=/checkout'
 
   if (!isReady) {
     return (
@@ -221,7 +222,7 @@ export default function CartPage() {
       } else {
         toast.error(data.error || 'প্রোমো কোডটি সঠিক নয়')
       }
-    } catch (error) {
+    } catch {
       toast.error('প্রোমো কোড অ্যাপ্লাই করতে সমস্যা হয়েছে')
     } finally {
       setIsApplyingPromo(false)
@@ -598,23 +599,13 @@ export default function CartPage() {
               </div>
 
               <div className="mt-6">
-                {!session ? (
-                  <Link
-                    href="/auth/signin?redirect=/cart"
-                    className={`flex w-full items-center justify-center gap-2 rounded-full py-3 ${BTN_ORANGE_CTA}`}
-                  >
-                    <Lock className="h-4 w-4" />
-                    {settings.checkoutButtonTextBn}
-                  </Link>
-                ) : (
-                  <Link
-                    href="/checkout"
-                    className={`flex w-full items-center justify-center gap-2 rounded-full py-3 ${BTN_ORANGE_CTA}`}
-                  >
-                    <Lock className="h-4 w-4" />
-                    {settings.checkoutButtonTextBn}
-                  </Link>
-                )}
+                <Link
+                  href={checkoutHref}
+                  className={`flex w-full items-center justify-center gap-2 rounded-full py-3 ${BTN_ORANGE_CTA}`}
+                >
+                  <Lock className="h-4 w-4" />
+                  {settings.checkoutButtonTextBn}
+                </Link>
               </div>
             </div>
           </div>
@@ -705,23 +696,13 @@ export default function CartPage() {
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         <div className="px-4 py-3">
-          {!session ? (
-            <Link
-              href="/auth/signin?redirect=/cart"
-              className={`flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-base ${BTN_ORANGE_CTA}`}
-            >
-              <Lock className="h-5 w-5" />
-              {settings.checkoutButtonTextBn}
-            </Link>
-          ) : (
-            <Link
-              href="/checkout"
-              className={`flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-base ${BTN_ORANGE_CTA}`}
-            >
-              <Lock className="h-5 w-5" />
-              {settings.checkoutButtonTextBn}
-            </Link>
-          )}
+          <Link
+            href={checkoutHref}
+            className={`flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-base ${BTN_ORANGE_CTA}`}
+          >
+            <Lock className="h-5 w-5" />
+            {settings.checkoutButtonTextBn}
+          </Link>
         </div>
       </div>
     </div>

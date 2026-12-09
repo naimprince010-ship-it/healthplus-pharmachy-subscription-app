@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import Script from 'next/script'
 import { META_PIXEL_READY } from '@/lib/trackEvent'
 import { captureFacebookPost } from '@/lib/facebook-attribution'
+import { useHydrated } from '@/lib/use-hydrated'
 import { usePathname } from 'next/navigation'
 import type {
   FacebookPixelSettings,
@@ -31,15 +32,6 @@ function getCookieConsent(): boolean {
   return consent?.split('=')[1] === 'accepted'
 }
 
-/** SSR: false. Client: true. No subscribe — avoids setState-in-effect only for a mount gate. */
-function subscribeNoop(): () => void {
-  return () => {}
-}
-
-function snapshotClient(): boolean {
-  return true
-}
-
 function snapshotServer(): boolean {
   return false
 }
@@ -56,7 +48,7 @@ export default function TrackingScripts({
   ga4,
   gdpr,
 }: TrackingScriptsProps) {
-  const mounted = useSyncExternalStore(subscribeNoop, snapshotClient, snapshotServer)
+  const mounted = useHydrated()
   const hasConsent = useSyncExternalStore(subscribeConsent, getCookieConsent, snapshotServer)
   const pathname = usePathname()
 
