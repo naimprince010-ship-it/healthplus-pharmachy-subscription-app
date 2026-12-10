@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ShoppingCart, Plus, Minus, Check } from "lucide-react";
 import {
   useCart,
+  getCartItemKey,
   buildUnitLabelBn,
   SellingUnitType,
 } from "@/contexts/CartContext";
@@ -61,7 +62,13 @@ export function AddToCartButton({
   const [justAdded, setJustAdded] = useState(false);
 
   const itemId = medicineId || productId;
-  const cartItem = itemId ? items.find((i) => i.id === itemId) : undefined;
+  const cartItem = itemId ? items.find((item) => {
+    if (item.variantId || item.membershipPlanId) return false;
+    if (medicineId && item.medicineId === medicineId) return true;
+    if (productId && item.productId === productId) return true;
+    return !item.medicineId && !item.productId && item.id === itemId;
+  }) : undefined;
+  const maxQuantity = Math.min(stockQuantity, cartItem?.stockQuantity ?? stockQuantity);
   const cartQty = cartItem?.quantity ?? 0;
 
   const handleAdd = (e: React.MouseEvent) => {
@@ -120,15 +127,15 @@ export function AddToCartButton({
   const handleIncrease = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!itemId || cartQty >= stockQuantity) return;
-    updateQuantity(itemId, Math.min(cartQty + 1, stockQuantity));
+    if (!cartItem || cartQty >= maxQuantity) return;
+    updateQuantity(getCartItemKey(cartItem), cartQty + 1);
   };
 
   const handleDecrease = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!itemId) return;
-    updateQuantity(itemId, cartQty - 1);
+    if (!cartItem) return;
+    updateQuantity(getCartItemKey(cartItem), cartQty - 1);
   };
 
   const isDisabled = requiresPrescription || stockQuantity === 0;
@@ -170,7 +177,7 @@ export function AddToCartButton({
         <button
           type="button"
           onClick={handleIncrease}
-          disabled={stockQuantity > 0 && cartQty >= stockQuantity}
+          disabled={cartQty >= maxQuantity}
           className={`flex h-full w-10 flex-shrink-0 items-center justify-center transition-colors disabled:opacity-40 ${
             outlineTone
               ? "text-slate-700 hover:bg-slate-100"
