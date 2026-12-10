@@ -1,3 +1,4 @@
+import { buyerNeed, comparablePrice, patternForSlot, type CaptionPattern } from './facebook-caption-trial'
 import { publishProductStory } from './facebook-stories'
 import { productStoryPhoto } from './facebook-story-image'
 import { randomUUID } from 'node:crypto'
@@ -33,14 +34,7 @@ const eligible = {
   name: { not: '' },
   category: { isActive: true, isMedicineCategory: false },
 } as const
-const productFields = {
-  id: true,
-  slug: true,
-  categoryId: true,
-  name: true,
-  imageUrl: true,
-  brandName: true,
-  sizeLabel: true,
+const priceFields = {
   sellingPrice: true,
   mrp: true,
   discountPercentage: true,
@@ -51,6 +45,10 @@ const productFields = {
   campaignPrice: true,
   campaignStart: true,
   campaignEnd: true,
+} as const
+const productFields = {
+  ...priceFields,
+  id: true, slug: true, categoryId: true, name: true, imageUrl: true, brandName: true, sizeLabel: true,
 } as const
 function loadProduct(id: string) {
   return prisma.product.findFirst({ where: { ...eligible, id }, select: productFields })
@@ -138,7 +136,8 @@ export function composeFacebookCaption(
   product: Pick<Product, 'name' | 'brandName' | 'sizeLabel'>,
   opening: string,
   price: number,
-  url: string
+  url: string,
+  pattern?: CaptionPattern
 ) {
   if (!Number.isFinite(price) || price <= 0) throw new Error('Product has no valid selling price')
   const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -150,17 +149,28 @@ export function composeFacebookCaption(
     facts.push('ব্র্যান্ড: ' + clean(product.brandName))
   if (!name || facts.some((line) => /https?:\/\/|www\./i.test(line)))
     throw new Error('Invalid product caption fields')
+  const amount = '৳' + price.toLocaleString('bn-BD', { maximumFractionDigits: 2 })
+  if (pattern) {
+    const size = clean(product.sizeLabel ?? '')
+    const brand = clean(product.brandName ?? '')
+    const title = [brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand : '', name,
+      size && !name.toLowerCase().includes(size.toLowerCase()) ? size : ''].filter(Boolean).join(' ')
+    const need = buyerNeed(name)
+    if (!need) throw new Error('No verified caption topic for this product')
+    const first = pattern === 'product_price' ? [title + ' — ' + amount, need] : [need + ' ' + title, 'দাম: ' + amount]
+    return [...first, '', 'স্টক দেখে অর্ডার করুন 👇', url].join('\n')
+  }
   return [
     opening,
     '',
     ...facts,
-    'দাম: ৳' + price.toLocaleString('bn-BD', { maximumFractionDigits: 2 }),
+    'দাম: ' + amount,
     '',
     'Halalzi-তে অর্ডার করুন 👇',
     url,
   ].join('\n')
 }
-function productLink(site: string, slug: string, slot: string) {
+export function productLink(site: string, slug: string, slot: string, pattern?: CaptionPattern) {
   if (!slug.trim() || /[/\\?#]/.test(slug) || slug === '.' || slug === '..')
     throw new Error('Invalid product slug')
   const url = new URL('/products/' + encodeURIComponent(slug), site)
@@ -169,6 +179,7 @@ function productLink(site: string, slug: string, slot: string) {
     utm_medium: 'organic_social',
     utm_campaign: 'product_rotation',
     utm_content: slot,
+    ...(pattern ? { hz_pattern: pattern, utm_term: pattern } : {}),
   }).toString()
   return url.href
 }
@@ -217,6 +228,7 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
   const site = getSiteBaseUrl()
   const now = new Date()
   const slot = facebookSlot(now)
+  const scheduledPattern = patternForSlot(slot.key)
   const key = receiptPrefix(page) + 'slot:' + slot.key
   const storiesEnabled = process.env.FACEBOOK_PRODUCT_STORIES !== 'false'
   async function storyForFeed(receipt: Receipt) {
@@ -239,7 +251,7 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
   if (!dryRun && creds) {
     const sync = await syncFacebookHistory(creds, site, now)
     if (!sync.complete) return skip('Importing earlier Facebook posts')
-    if (slot.evening && !eveningAllowed(slot.day, sync.startedOn, process.env.FACEBOOK_EVENING_POSTS_UNTIL)) {
+    if (slot.evening && !scheduledPattern && !eveningAllowed(slot.day, sync.startedOn, process.env.FACEBOOK_EVENING_POSTS_UNTIL)) {
       return skip('Evening trial completed')
     }
   }
@@ -259,15 +271,20 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
         const { key: occupiedKey, ...receipt } = occupied
         return { skip: 'Slot already claimed or published', resume: occupiedKey === key ? receipt : undefined } as const
       }
-      const catalog = await tx.product.findMany({
-        where: eligible,
-        select: { id: true, categoryId: true, createdAt: true },
-      })
-      const choice = chooseFacebookProduct(catalog, history, now, mode)
+      const baseFields = { id: true, categoryId: true, createdAt: true } as const
+      const anchor = history.find(r => r.status === 'published' && r.captionTrial && r.slot === slot.day + ':am')
+      const qualifies = (p: Pick<Product, 'name' | 'categoryId'> & Parameters<typeof getEffectivePrices>[0]) =>
+        !!buyerNeed(p.name) && (!slot.evening || (!!anchor?.captionTrial && p.categoryId === anchor.categoryId &&
+          comparablePrice(getEffectivePrices(p).price, anchor.captionTrial.price)))
+      const choice = scheduledPattern
+        ? chooseFacebookProduct(await tx.product.findMany({ where: eligible, select: { ...baseFields, ...priceFields, name: true } }), history, now, mode, qualifies)
+        : chooseFacebookProduct(await tx.product.findMany({ where: eligible, select: baseFields }), history, now, mode)
       if (!choice) return { skip: 'No eligible product remaining outside the repeat interval' } as const
       const product = await tx.product.findFirst({ where: { ...eligible, id: choice.id }, select: productFields })
       if (!product) return { skip: 'Product is no longer available' } as const
+      const trial = scheduledPattern && qualifies(product) ? { pattern: scheduledPattern, price: getEffectivePrices(product).price } : undefined
       const record: Receipt = {
+        ...(trial ? { captionTrial: trial } : {}),
         productId: product.id,
         categoryId: product.categoryId,
         slug: product.slug,
@@ -294,9 +311,10 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
   const { product, record } = claim
   let sending: Receipt | undefined
   try {
-    const url = productLink(site, product.slug, slot.key)
+    const pattern = record.captionTrial?.pattern
+    const url = productLink(site, product.slug, slot.key, pattern)
     const [opening, head] = await Promise.all([
-      chooseOpening(product.name),
+      pattern ? '' : chooseOpening(product.name),
       fetch(url, { method: 'HEAD', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(9000) }),
     ])
     if (!head.ok) throw new Error('Storefront product link returned HTTP ' + head.status)
@@ -309,7 +327,9 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
     ) {
       throw new Error('Product changed during preparation')
     }
-    const message = composeFacebookCaption(fresh, opening, getEffectivePrices(fresh).price, url)
+    const price = getEffectivePrices(fresh).price
+    if (record.captionTrial && price !== record.captionTrial.price) throw new Error('Product price changed during preparation')
+    const message = composeFacebookCaption(fresh, opening, price, url, pattern)
     const imageUrlUsed = resolveFacebookImageUrl(fresh.imageUrl, site)
     const result = {
       success: true as const,
