@@ -42,11 +42,52 @@ const responseSchema = z.object({
     .optional(),
 })
 
+const MAX_HISTORY_ATTEMPTS = 3
+
+async function readHistoryPage(url: URL, token: string, deadline: number) {
+  for (let attempt = 1; ; attempt++) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) throw new Error('Facebook history verification timed out')
+    let delay = 750 * 2 ** (attempt - 1)
+    let response: Response | undefined
+    try {
+      response = await fetch(url, {
+        headers: { Authorization: 'Bearer ' + token },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(Math.min(9_000, remaining)),
+      })
+      if (response.ok) return responseSchema.parse(await response.json())
+    } catch (error) {
+      const transient = error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')
+      if (!transient || attempt >= MAX_HISTORY_ATTEMPTS) throw error
+    }
+    if (response && !response.ok) {
+      const { status } = response
+      const body = await response.json().catch(() => null)
+      const code = body?.error?.code
+      const message = 'Cannot verify published Facebook history (HTTP ' + status +
+        (typeof code === 'number' ? ', Graph code ' + code : '') + ')'
+      if (attempt >= MAX_HISTORY_ATTEMPTS || !(status === 408 || status === 429 || status >= 500)) {
+        throw new Error(message)
+      }
+      const retryAfter = response.headers.get('Retry-After')
+      if (retryAfter) {
+        const wait = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now()
+        if (Number.isFinite(wait)) delay = Math.max(delay, wait)
+      }
+      if (Date.now() + delay >= deadline) throw new Error(message)
+    }
+    if (Date.now() + delay >= deadline) throw new Error('Facebook history verification timed out')
+    await new Promise(resolve => setTimeout(resolve, delay))
+  }
+}
+
 // Import published product posts before enabling rotation; subsequent runs reconcile
 // manual posts and sends whose response was lost. Never store Graph tokens or paging URLs.
 export async function syncFacebookHistory(creds: PageCredentials, site: string, now: Date) {
   const { pageId } = creds
   const key = cursorKey(pageId)
+  const deadline = Date.now() + 30_000
   for (let batch = 0; batch < 4; batch++) {
     const saved = await prisma.setting.findUnique({ where: { key } })
     const previous = saved ? checkpointSchema.parse(saved.value) : null
@@ -59,13 +100,7 @@ export async function syncFacebookHistory(creds: PageCredentials, site: string, 
     url.searchParams.set('until', String(until))
     if (since) url.searchParams.set('since', String(since))
     for (const [name, value] of Object.entries(previous?.cursor ?? {})) url.searchParams.set(name, value)
-    const response = await fetch(url, {
-      headers: { Authorization: 'Bearer ' + creds.token },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(12_000),
-    })
-    if (!response.ok) throw new Error('Cannot verify published Facebook history (HTTP ' + response.status + ')')
-    const page = responseSchema.parse(await response.json())
+    const page = await readHistoryPage(url, creds.token, deadline)
     let cursor: Record<string, string> | null = null
     if (page.paging?.next) {
       const next = new URL(page.paging.next)
