@@ -498,7 +498,7 @@ export function MedEasyHeader({
               >
                 <ShoppingCart className="h-5 w-5" />
                 {mounted && itemCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs font-bold text-white">
+                  <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-cart-badge px-1 text-xs font-bold text-white">
                     {itemCount > 99 ? "99+" : itemCount}
                   </span>
                 )}

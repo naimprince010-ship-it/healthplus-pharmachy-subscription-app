@@ -94,8 +94,8 @@ export function MobileBottomNav() {
               <div className="relative">
                 {renderIcon(item.iconType, isActive)}
                 {item.badge !== undefined && item.badge > 0 && (
-                  <span className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
-                    {item.badge > 9 ? '9+' : item.badge}
+                  <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-cart-badge px-1 text-[10px] font-bold text-white">
+                    {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 )}
               </div>
