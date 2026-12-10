@@ -50,6 +50,7 @@ export async function FacebookPostReport() {
     return (
       <section className="mb-6 rounded-lg border bg-white p-5" aria-label="ফেসবুক পোস্টের ফলাফল">
         <h2 className="text-lg font-semibold">ফেসবুক পোস্টের ফলাফল</h2>
+        <a className="text-sm text-teal-700 underline" href="/admin/facebook-caption-trial">১৪ দিনের ক্যাপশন পরীক্ষার রিপোর্ট</a>
         {storyWarnings.map((message) => <p key={message} role="alert" className="mt-2 text-red-800">{message}</p>)}
         {alerts.map((row) => (
           <p role="alert" className="mt-2 text-red-800" key={row.key}>

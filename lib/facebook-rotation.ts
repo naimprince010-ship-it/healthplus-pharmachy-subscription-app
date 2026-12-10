@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { captionPatterns } from './facebook-caption-trial'
 
 export type FacebookMarketingMode = 'rotation' | 'newest' | 'random'
 
@@ -19,6 +20,7 @@ export const receiptSchema = z.object({
     z.object({ status: z.literal('failed') }),
     z.object({ status: z.literal('skipped') }),
   ]).optional(),
+  captionTrial: z.object({ pattern: z.enum(captionPatterns), price: z.number().positive() }).optional(),
   attempt: z.string().optional(),
   postId: z.string().optional(),
   permalink: z.string().optional(),
@@ -40,11 +42,12 @@ export function eveningAllowed(day: string, startedOn: string, override = '') {
   return Date.parse(day) - Date.parse(startedOn) < 14 * DAY
 }
 
-export function chooseFacebookProduct(
-  catalog: Candidate[],
+export function chooseFacebookProduct<T extends Candidate>(
+  catalog: T[],
   history: Receipt[],
   now: Date,
-  mode: FacebookMarketingMode
+  mode: FacebookMarketingMode,
+  prefer?: (candidate: T) => boolean
 ) {
   const blocked = new Set<string>()
   const productRound = new Map<string, number>()
@@ -75,8 +78,10 @@ export function chooseFacebookProduct(
   )
   if (!choices.length) return null
   // Rotate categories first. Within that category, serve the longest-waiting product.
-  const oldestCategory = choices.reduce((min, p) => Math.min(min, categoryTime.get(p.categoryId) ?? 0), Infinity)
-  const group = choices.filter((p) => (categoryTime.get(p.categoryId) ?? 0) === oldestCategory)
+  const preferred = prefer ? choices.filter(prefer) : []
+  const pool = preferred.length ? preferred : choices
+  const oldestCategory = pool.reduce((min, p) => Math.min(min, categoryTime.get(p.categoryId) ?? 0), Infinity)
+  const group = pool.filter((p) => (categoryTime.get(p.categoryId) ?? 0) === oldestCategory)
   if (mode === 'random') return { id: group[Math.floor(Math.random() * group.length)].id, round }
   group.sort((a, b) => {
     if (mode === 'newest') return b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id)
