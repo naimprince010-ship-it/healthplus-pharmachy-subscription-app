@@ -113,7 +113,7 @@ export function ProductCard({
       ? "bg-[#F0FDFA]"
       : ["grocery", "fresh", "deals"].includes(iconKey)
         ? "bg-[#FFF7ED]"
-        : "bg-[#F8FAFC]";
+        : "bg-store-canvas";
 
   // Use pre-computed values from server if available (avoids hydration mismatch)
   // Fall back to computing on client for pages that don't pre-compute
@@ -156,7 +156,7 @@ export function ProductCard({
 
   return (
     <article
-      className={`group relative flex h-full min-h-0 w-full min-w-0 flex-col rounded-2xl border border-slate-100 bg-white p-2.5 transition-[border-color,box-shadow] duration-300 hover:border-teal-200 hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] sm:p-3 ${className}`}
+      className={`group relative flex h-full min-h-0 w-full min-w-0 flex-col rounded-2xl border border-store-line bg-white p-2.5 transition-[border-color,box-shadow] duration-300 hover:border-purchase-muted hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] sm:p-3 ${className}`}
     >
       <Link
         href={href}
@@ -166,12 +166,12 @@ export function ProductCard({
         <span className="sr-only">{product.name}</span>
         <div className="absolute left-2 top-2 z-10 flex max-w-[calc(100%-1rem)] flex-wrap gap-1">
           {hasDiscount && (
-            <span className="rounded-md bg-[#C2410C] px-1.5 py-0.5 text-[11px] font-bold text-white">
+            <span className="rounded-md bg-offer px-1.5 py-0.5 text-[11px] font-bold text-white">
               -{Math.round(discountPercent)}%
             </span>
           )}
           {isFlashActive && (
-            <span className="rounded-md bg-orange-100 px-1.5 py-0.5 text-[11px] font-bold text-[#C2410C]">
+            <span className="rounded-md bg-[#FFEDD5] px-1.5 py-0.5 text-[11px] font-bold text-[#9A3412]">
               ফ্ল্যাশ
             </span>
           )}
@@ -208,7 +208,7 @@ export function ProductCard({
           </span>
         )}
         {product.stockQuantity > 0 && product.stockQuantity <= 5 && (
-          <span className="absolute bottom-2 right-2 z-10 rounded-md bg-red-50 px-2 py-1 text-[10px] font-bold text-red-700">
+          <span className="absolute bottom-2 right-2 z-10 rounded-md bg-red-50 px-2 py-1 text-[10px] font-bold text-cart-badge">
             মাত্র {product.stockQuantity}টি বাকি
           </span>
         )}
@@ -217,11 +217,11 @@ export function ProductCard({
       <div
         className={`flex min-h-0 flex-1 flex-col ${isCompact ? "mt-2.5" : "mt-3"}`}
       >
-        <h3 className="min-h-[2.5rem] shrink-0 text-[13.5px] font-semibold leading-5 text-slate-900">
+        <h3 className="min-h-[2.5rem] shrink-0 text-[13.5px] font-semibold leading-5 text-store-ink">
           <Link
             href={href}
             prefetch
-            className="line-clamp-2 hover:text-teal-800"
+            className="line-clamp-2 hover:text-purchase"
           >
             {product.name}
           </Link>
@@ -229,7 +229,7 @@ export function ProductCard({
         <div className="mt-0.5 min-h-[18px]">
           {metadata && (
             <p
-              className="truncate text-xs font-normal text-slate-500"
+              className="truncate text-xs font-normal text-purchase-muted"
               title={metadata}
             >
               {metadata}
@@ -239,11 +239,11 @@ export function ProductCard({
 
         <div className="mt-auto pt-1">
           <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
-            <span className="text-[17px] font-bold tabular-nums text-teal-900">
+            <span className="text-[17px] font-bold tabular-nums text-purchase">
               ৳{formatPrice(price)}
             </span>
             {hasDiscount && (
-              <span className="text-xs font-medium text-slate-500 line-through">
+              <span className="text-xs font-medium text-purchase-muted line-through">
                 ৳{formatPrice(mrp)}
               </span>
             )}

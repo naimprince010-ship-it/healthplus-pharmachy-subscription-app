@@ -56,15 +56,14 @@ const DEFAULT_SETTINGS: CartSettings = {
   cartTitleBn: 'আপনার কার্ট',
 }
 
-/** পণ্য লিস্টের `AddToCartButton` / চেকআউট / প্রোমো — একই কমলা */
 const BTN_ORANGE_CTA =
-  'bg-orange-500 font-semibold text-white shadow-sm transition-all duration-200 hover:bg-orange-600 hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2'
+  'bg-offer font-semibold text-white shadow-sm transition-all duration-200 hover:bg-orange-800 hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offer focus-visible:ring-offset-2'
 const BTN_ORANGE_CTA_DISABLED =
-  'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-orange-500 disabled:active:bg-orange-500'
+  'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-offer disabled:active:bg-offer'
 
 /** সাজেশন কার্ড — গ্রিডের কার্ট বাটনের মতো */
-const BTN_ADD_TO_CART_ORANGE =
-  'flex w-full items-center justify-center gap-1 rounded-lg bg-orange-500 px-1.5 py-2 text-[10px] font-semibold text-white transition-all duration-200 hover:bg-orange-600 hover:shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-1 sm:gap-1.5 sm:px-2 sm:text-xs lg:text-sm'
+const BTN_ADD_TO_CART =
+  'flex w-full items-center justify-center gap-1 rounded-lg bg-purchase px-1.5 py-2 text-[10px] font-semibold text-white transition-all duration-200 hover:bg-purchase-hover hover:shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purchase focus-visible:ring-offset-1 sm:gap-1.5 sm:px-2 sm:text-xs lg:text-sm'
 
 export default function CartPage() {
   const { items, removeItem, updateQuantity, total, itemCount, isInitialized, addItem } = useCart()
@@ -325,7 +324,7 @@ export default function CartPage() {
                     <button
                       type="button"
                       onClick={() => handleAddSuggestion(product)}
-                      className={`mt-auto ${BTN_ADD_TO_CART_ORANGE}`}
+                      className={`mt-auto ${BTN_ADD_TO_CART}`}
                     >
                       <ShoppingCart className="h-3 w-3 flex-shrink-0 sm:h-4 sm:w-4" aria-hidden />
                       <span className="text-center leading-tight">কার্টে যোগ করুন</span>

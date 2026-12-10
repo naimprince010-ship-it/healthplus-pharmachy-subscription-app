@@ -17,11 +17,38 @@
   --color-primary: #0d9488; /* Teal 600 */
   --color-primary-light: #14b8a6; /* Teal 500 */
   --color-primary-dark: #0f766e; /* Teal 700 */
+  --color-store-ink: #142b29;
+  --color-store-line: #dce5e1;
+  --color-store-canvas: #fafaf8;
+  --color-purchase: #115e59;
+  --color-purchase-hover: #0b4f4a;
+  --color-purchase-soft: #e7f2ef;
+  --color-purchase-muted: #526765;
+  --color-offer: #c2410c;
   --color-cart-badge: #b91c1c;
   
   --color-cta: #f97316; /* Orange 500 */
   --color-cta-light: #fb923c; /* Orange 400 */
   --color-cta-dark: #ea580c; /* Orange 600 */
+}
+
+@property --banner-ink {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: white;
+}
+
+/* A caption needs its own backdrop when it sits over a campaign photograph. */
+.banner-copy {
+  color: white;
+  background-color: rgb(0 0 0 / 72%);
+}
+
+@supports (background-color: contrast-color(white)) and (color: rgb(from white r g b)) {
+  .banner-copy[data-custom-ink] {
+    color: rgb(from var(--banner-ink, white) r g b / 1);
+    background-color: contrast-color(rgb(from var(--banner-ink, white) r g b / 1));
+  }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -67,6 +94,31 @@ a,
 :focus-visible {
   outline: 3px solid #0f766e;
   outline-offset: 2px;
+}
+
+/* Keep keyboard focus visible on both dark and light storefront surfaces. */
+:where(header, footer, .banner-copy) :focus-visible {
+  outline: 2px solid white;
+  outline-offset: 0;
+  box-shadow: 0 0 0 4px #115e59;
+}
+
+@media (hover: hover) {
+  .category-sidebar a:not([aria-current]):hover {
+    @apply bg-store-canvas text-purchase;
+  }
+
+  .category-sidebar a:hover .sidebar-icon {
+    @apply bg-white;
+  }
+
+  .category-sidebar a:hover .sidebar-chevron {
+    @apply text-purchase;
+  }
+}
+
+.category-sidebar a:focus-visible {
+  @apply outline-2 outline-purchase -outline-offset-2;
 }
 
 /* Hide scrollbar for horizontal scroll sections like MedEasy */

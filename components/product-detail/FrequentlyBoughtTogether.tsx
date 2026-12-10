@@ -86,7 +86,7 @@ export function FrequentlyBoughtTogether({
         <button
           type="button"
           onClick={addAll}
-          className="min-h-11 rounded-xl bg-teal-700 px-5 font-bold text-white"
+          className="min-h-11 rounded-xl bg-purchase hover:bg-purchase-hover px-5 font-bold text-white"
         >
           সব কার্টে যোগ
         </button>

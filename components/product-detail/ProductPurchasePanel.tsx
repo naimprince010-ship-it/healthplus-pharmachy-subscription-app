@@ -137,7 +137,7 @@ export function ProductPurchasePanel(p: Props) {
               <span className="text-sm text-slate-500 line-through">
                 {money(effectiveMrp)}
               </span>
-              <span className="rounded-md bg-[#C2410C] px-2 py-1 text-xs font-bold text-white">
+              <span className="rounded-md bg-offer px-2 py-1 text-xs font-bold text-white">
                 -{Math.round(discount)}%
               </span>
             </>
@@ -213,7 +213,7 @@ export function ProductPurchasePanel(p: Props) {
           type="button"
           disabled={out || availableToAdd <= 0 || qty > availableToAdd}
           onClick={() => add()}
-          className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 font-bold text-white disabled:bg-slate-200 disabled:text-slate-500"
+          className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-purchase enabled:hover:bg-purchase-hover px-5 font-bold text-white disabled:bg-purchase-soft disabled:text-purchase-muted"
         >
           <ShoppingCart className="h-5 w-5" />
           {out ? "স্টক শেষ" : "কার্টে যোগ করুন"}
@@ -222,7 +222,7 @@ export function ProductPurchasePanel(p: Props) {
           type="button"
           disabled={out || availableToAdd <= 0 || qty > availableToAdd}
           onClick={() => add(true)}
-          className="min-h-12 rounded-xl bg-[#C2410C] px-5 font-bold text-white disabled:bg-slate-200 disabled:text-slate-500"
+          className="min-h-12 rounded-xl bg-offer enabled:hover:bg-orange-800 px-5 font-bold text-white disabled:bg-purchase-soft disabled:text-purchase-muted"
         >
           এখনই কিনুন
         </button>

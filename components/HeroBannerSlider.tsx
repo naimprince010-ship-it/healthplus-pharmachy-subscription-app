@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useCallback, useRef, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -166,11 +166,15 @@ export function HeroBannerSlider({ banners, interval = 4500, fallback = null }: 
               {/* Content */}
               {isLoaded && <div
                 className="relative z-10 flex h-full flex-col justify-center px-10 py-10"
-                style={{ minHeight: '340px', color: b.textColor || '#ffffff' }}
+                style={{ minHeight: '340px' }}
               >
-                <div style={{ maxWidth: '520px' }}>
+                <div
+                  className="banner-copy w-fit max-w-[520px] rounded-xl p-4"
+                  data-custom-ink={b.textColor && b.textColor.toLowerCase() !== '#ffffff' ? true : undefined}
+                  style={{ '--banner-ink': b.textColor || '#fff' } as CSSProperties}
+                >
                   {b.subtitle && (
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-widest opacity-80">
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-widest">
                       {b.subtitle}
                     </p>
                   )}
@@ -181,14 +185,14 @@ export function HeroBannerSlider({ banners, interval = 4500, fallback = null }: 
                     {b.title}
                   </h2>
                   {b.description && (
-                    <p className="mt-3 text-sm opacity-85 leading-relaxed max-w-sm">
+                    <p className="mt-3 text-sm leading-relaxed max-w-sm">
                       {b.description}
                     </p>
                   )}
                   {bCta && b.ctaLabel && (
                     <Link
                       href={bCta}
-                      className="mt-6 inline-flex items-center gap-2 rounded-xl bg-orange-500 px-6 py-3 text-sm font-bold text-white shadow-lg transition-all hover:-translate-y-0.5 hover:bg-orange-600 hover:shadow-xl"
+                      className="mt-6 inline-flex items-center gap-2 rounded-xl bg-offer px-6 py-3 text-sm font-bold text-white shadow-lg transition-all hover:-translate-y-0.5 hover:bg-orange-800 hover:shadow-xl"
                     >
                       {b.ctaLabel}
                       <ChevronRight className="h-4 w-4" />
@@ -207,14 +211,14 @@ export function HeroBannerSlider({ banners, interval = 4500, fallback = null }: 
           <button
             onClick={prev}
             aria-label="Previous banner"
-            className="absolute left-3 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 hover:scale-110"
+            className="absolute left-3 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition-all hover:bg-black/85 hover:scale-110"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <button
             onClick={next}
             aria-label="Next banner"
-            className="absolute right-3 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 hover:scale-110"
+            className="absolute right-3 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition-all hover:bg-black/85 hover:scale-110"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -223,7 +227,7 @@ export function HeroBannerSlider({ banners, interval = 4500, fallback = null }: 
 
       {/* Dot indicators */}
       {total > 1 && (
-        <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2">
+        <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/70">
           {availableBanners.map((_, i) => (
             <button
               key={i}
@@ -231,7 +235,7 @@ export function HeroBannerSlider({ banners, interval = 4500, fallback = null }: 
               aria-label={`Go to slide ${i + 1}`}
               className="flex h-11 w-11 items-center justify-center rounded-full"
             >
-              <span className="h-2 rounded-full transition-all duration-300" style={{ width: i === current ? '24px' : '8px', backgroundColor: i === current ? '#ffffff' : 'rgba(255,255,255,0.45)' }} />
+              <span className="h-2 rounded-full transition-all duration-300" style={{ width: i === current ? '24px' : '8px', backgroundColor: i === current ? '#ffffff' : 'rgba(255,255,255,0.72)' }} />
             </button>
           ))}
         </div>

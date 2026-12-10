@@ -124,7 +124,7 @@ function DashboardAddButton({
       onClick={() => onAdd(product)}
       aria-label={isAdded ? `${product.name} added to cart` : `Add ${product.name} to cart`}
       className={`flex min-w-[44px] items-center justify-center rounded-full px-3 py-1 text-xs font-semibold text-white shadow-sm transition-colors ${
-        isAdded ? 'bg-emerald-600' : 'bg-orange-500 hover:bg-orange-600'
+        isAdded ? 'bg-emerald-700' : 'bg-purchase hover:bg-purchase-hover'
       }`}
     >
       {isAdded ? 'Added' : 'Add'}

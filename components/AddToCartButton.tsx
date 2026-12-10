@@ -186,9 +186,9 @@ export function AddToCartButton({
 
   // ── Not in cart yet ──
   const solidEnabled =
-    "bg-teal-700 text-white hover:bg-teal-800 hover:shadow-sm active:bg-teal-900";
+    "bg-purchase text-white hover:bg-purchase-hover hover:shadow-sm active:bg-teal-900";
   const outlineEnabled =
-    "border border-emerald-600/85 bg-white text-emerald-800 hover:bg-emerald-50/90 active:scale-[0.98] shadow-sm";
+    "border border-purchase bg-white text-purchase hover:bg-purchase-soft active:scale-[0.98] shadow-sm";
 
   const button = (
     <button
@@ -197,9 +197,9 @@ export function AddToCartButton({
       disabled={isDisabled}
       className={`flex items-center justify-center gap-1.5 rounded-lg whitespace-nowrap transition-all duration-300 ${
         isDisabled
-          ? "cursor-not-allowed bg-slate-100 text-slate-500 px-3 text-sm font-semibold"
+          ? "cursor-not-allowed bg-purchase-soft text-purchase-muted px-3 text-sm font-semibold"
           : justAdded
-            ? "bg-green-600 text-white px-3 py-2 text-sm font-semibold scale-95"
+            ? "bg-green-700 text-white px-3 py-2 text-sm font-semibold scale-95"
             : outlineTone
               ? `px-2.5 py-1.5 text-xs font-semibold ${outlineEnabled}`
               : `px-3 text-sm font-semibold ${solidEnabled}`
