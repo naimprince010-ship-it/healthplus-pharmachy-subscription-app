@@ -46,8 +46,10 @@ function SearchContent() {
   const [correctedQuery, setCorrectedQuery] = useState('')
 
   useEffect(() => {
+    const request = new AbortController()
     const fetchResults = async () => {
       if (!query.trim()) {
+        setLoading(false)
         setProducts([])
         setSearched(false)
         setIsFuzzy(false)
@@ -61,9 +63,10 @@ function SearchContent() {
       setIsFuzzy(false)
 
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`)
+        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: request.signal })
         const data = await res.json()
 
+        if (request.signal.aborted) return
         if (res.ok) {
           setProducts(data.products || [])
           setIsFuzzy(data.isFuzzy || false)
@@ -72,13 +75,14 @@ function SearchContent() {
           setError(data.error || 'Search failed')
         }
       } catch {
-        setError('Search failed. Please try again.')
+        if (!request.signal.aborted) setError('Search failed. Please try again.')
       } finally {
-        setLoading(false)
+        if (!request.signal.aborted) setLoading(false)
       }
     }
 
     fetchResults()
+    return () => request.abort()
   }, [query])
 
   return (

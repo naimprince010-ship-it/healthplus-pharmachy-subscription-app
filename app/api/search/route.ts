@@ -2,10 +2,16 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSearchProvider } from '@/lib/search/providers'
 import { resolveMediaUrlAbsolute } from '@/lib/media-url'
 
+import { withSearchTiming } from '@/lib/search/timing'
+
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-export async function GET(request: NextRequest) {
+export function GET(request: NextRequest) {
+  return withSearchTiming(() => search(request))
+}
+
+async function search(request: NextRequest) {
   try {
     const searchProvider = getSearchProvider()
     const { searchParams } = new URL(request.url)

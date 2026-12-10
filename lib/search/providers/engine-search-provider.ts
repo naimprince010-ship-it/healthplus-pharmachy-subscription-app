@@ -1,5 +1,6 @@
 import type { SearchProvider } from './types'
 import type { SearchResult, SearchableProduct } from '@/lib/search-index'
+import { timeSearch } from '@/lib/search/timing'
 import { dbSearchProvider } from './db-search-provider'
 
 type EngineHit = {
@@ -178,15 +179,14 @@ export const engineSearchProvider: SearchProvider = {
   },
 
   async searchProducts(query, limit) {
-    const engineResults = await fetchEngineResults(query, limit, false)
+    const engineResults = await timeSearch('engine', fetchEngineResults(query, limit, false))
     if (engineResults !== null) return engineResults
     return dbSearchProvider.searchProducts(query, limit)
   },
 
   async searchProductsByPrefix(query, limit) {
-    const engineResults = await fetchEngineResults(query, limit, true)
+    const engineResults = await timeSearch('engine', fetchEngineResults(query, limit, true))
     if (engineResults !== null) return engineResults
     return dbSearchProvider.searchProductsByPrefix(query, limit)
   },
 }
-
