@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MessageCircle, Minus, Plus, ShoppingCart, Truck } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
@@ -46,9 +46,6 @@ export function ProductPurchasePanel(p: Props) {
   const router = useRouter();
   const { addItem, openDrawer, total, items } = useCart();
   const [qty, setQty] = useState(1);
-  const anchor = useRef<HTMLDivElement>(null);
-  const [sticky, setSticky] = useState(false);
-  const [footerVisible, setFooterVisible] = useState(false);
   const first = p.variants.find((v) => v.isDefault && v.stockQuantity > 0)
     ?? p.variants.find((v) => v.stockQuantity > 0)
     ?? p.variants.find((v) => v.isDefault)
@@ -81,30 +78,7 @@ export function ProductPurchasePanel(p: Props) {
     (variant ? item.variantId === variant.id : !item.variantId)
   );
   const availableToAdd = Math.max(0, stock - (cartLine?.quantity ?? 0));
-  const showStickyBar = sticky && !footerVisible;
-  useEffect(() => {
-    const node = anchor.current;
-    if (!node) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setSticky(entry.intersectionRatio < 0.99),
-      { rootMargin: "-90px 0px 0px", threshold: 0.99 },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    const footer = document.querySelector("footer");
-    if (!footer) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      setFooterVisible(entry.isIntersecting);
-    });
-    observer.observe(footer);
-    return () => observer.disconnect();
-  }, []);
-  const add = (
-    checkout = false,
-    source: "buy_box" | "sticky_bar" = "buy_box",
-  ) => {
+  const add = (checkout = false) => {
     if (out || qty > availableToAdd) return;
     addItem({
       id: variant ? `${p.productId}-${variant.id}` : p.productId,
@@ -130,7 +104,7 @@ export function ProductPurchasePanel(p: Props) {
         price,
         quantity: qty,
       },
-      source,
+      "buy_box",
     );
     if (checkout) {
       try {
@@ -234,7 +208,7 @@ export function ProductPurchasePanel(p: Props) {
         )}
         </div>
       )}
-      <div ref={anchor} className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <button
           type="button"
           disabled={out || availableToAdd <= 0 || qty > availableToAdd}
@@ -285,24 +259,6 @@ export function ProductPurchasePanel(p: Props) {
           ক্যাশ অন ডেলিভারি
         </span>
       </div>
-      {showStickyBar && !out && (
-        <div className="fixed inset-x-0 top-[108px] z-40 hidden h-16 border-b bg-white px-6 shadow-lg lg:block">
-          <div className="mx-auto flex h-full max-w-[1320px] items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="truncate font-semibold">{p.name}</p>
-              <strong className="text-teal-900">{money(price)}</strong>
-            </div>
-            <button
-              type="button"
-              onClick={() => add(false, "sticky_bar")}
-              className="min-h-11 rounded-xl bg-teal-700 px-8 font-bold text-white"
-              disabled={availableToAdd <= 0 || qty > availableToAdd}
-            >
-              কার্টে যোগ করুন
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
