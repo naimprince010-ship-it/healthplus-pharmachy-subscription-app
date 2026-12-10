@@ -166,7 +166,7 @@ export function ProductCard({
         <span className="sr-only">{product.name}</span>
         <div className="absolute left-2 top-2 z-10 flex max-w-[calc(100%-1rem)] flex-wrap gap-1">
           {hasDiscount && (
-            <span className="rounded-md bg-[#C2410C] px-1.5 py-0.5 text-[11px] font-bold text-white">
+            <span className="rounded-md bg-offer px-1.5 py-0.5 text-[11px] font-bold text-white">
               -{Math.round(discountPercent)}%
             </span>
           )}

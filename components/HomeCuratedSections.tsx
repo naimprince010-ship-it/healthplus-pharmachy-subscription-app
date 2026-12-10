@@ -35,7 +35,7 @@ export function ProductRow({ products, href, showSold = false, limit = 10 }: { p
       <ProductCard product={product} variant="compact" className="h-full" imagePriority={index < 5} />
       {showSold && product.soldPercentage != null && <div className="mt-2 px-1">
         <div className="mb-1 text-[11px] font-semibold text-orange-700">{product.soldPercentage}% বিক্রি হয়ে গেছে</div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-orange-100"><div className="h-full rounded-full bg-[#C2410C]" style={{ width: `${product.soldPercentage}%` }} /></div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-orange-100"><div className="h-full rounded-full bg-offer" style={{ width: `${product.soldPercentage}%` }} /></div>
       </div>}
     </div>)}
     <Link href={href} className="flex min-h-44 w-[120px] shrink-0 snap-start items-center justify-center rounded-2xl border border-teal-100 bg-white px-3 text-center text-sm font-bold text-[#0F766E] md:hidden">সব দেখুন →</Link>

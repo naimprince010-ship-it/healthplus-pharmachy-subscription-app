@@ -17,6 +17,11 @@
   --color-primary: #0d9488; /* Teal 600 */
   --color-primary-light: #14b8a6; /* Teal 500 */
   --color-primary-dark: #0f766e; /* Teal 700 */
+  --color-purchase: #115e59;
+  --color-purchase-hover: #0b4f4a;
+  --color-purchase-soft: #e7f2ef;
+  --color-purchase-muted: #526765;
+  --color-offer: #c2410c;
   --color-cart-badge: #b91c1c;
   
   --color-cta: #f97316; /* Orange 500 */

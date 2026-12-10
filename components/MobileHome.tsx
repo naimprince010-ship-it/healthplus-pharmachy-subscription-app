@@ -76,7 +76,7 @@ function MobileOfferHero({ offer }: { offer: HomeOffer | null }) {
           {copied ? <>কপি হয়েছে <Check className="h-4 w-4" /></> : <><Copy className="h-4 w-4" />কপি</>}
         </button>
       </div>}
-      <Link href="/products" className="mt-5 flex h-12 w-full items-center justify-center rounded-xl bg-[#C2410C] px-4 font-bold text-white">এখনই কিনুন</Link>
+      <Link href="/products" className="mt-5 flex h-12 w-full items-center justify-center rounded-xl bg-offer px-4 font-bold text-white">এখনই কিনুন</Link>
       <p className="mt-3 text-center text-xs font-medium text-[#0B4F4A]">ক্যাশ অন ডেলিভারি · অরিজিনাল পণ্য</p>
       <span className="absolute right-3 top-3 flex h-24 w-24 items-center justify-center rounded-full bg-white/55" aria-hidden>
         <CategoryIconByKey iconKey="cosmetics" size={62} />

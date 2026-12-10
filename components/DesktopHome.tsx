@@ -52,7 +52,7 @@ function OfferHero({ offer }: { offer: HomeOffer | null }) {
         </div>
       )}
       <div className="mt-6 flex items-center gap-5">
-        <Link href="/products" className="inline-flex min-h-11 items-center rounded-xl bg-[#C2410C] px-6 py-3 font-bold text-white shadow-sm transition hover:bg-orange-800">এখনই কিনুন</Link>
+        <Link href="/products" className="inline-flex min-h-11 items-center rounded-xl bg-offer px-6 py-3 font-bold text-white shadow-sm transition hover:bg-orange-800">এখনই কিনুন</Link>
         <span className="text-sm font-medium text-[#0B4F4A]">ক্যাশ অন ডেলিভারি · অরিজিনাল পণ্য</span>
       </div>
       </div>
@@ -71,11 +71,11 @@ export function DesktopHome({ homeSections, heroBanners = [], offer, hotline, wh
   const fallbackHero = <OfferHero offer={offer} />
   const orderCard = hasOrderContact ? (
     <div className="hidden h-full flex-col justify-center rounded-3xl border border-orange-100 bg-orange-50 p-7 xl:flex">
-          <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#C2410C] text-white"><MessageCircle className="h-6 w-6" /></span>
+          <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-offer text-white"><MessageCircle className="h-6 w-6" /></span>
           <span className="text-[19px] font-bold leading-snug text-[#0B4F4A]">কল বা <span className="whitespace-nowrap">WhatsApp-এ</span> অর্ডার</span>
           <span className="mt-1.5 text-sm leading-relaxed text-slate-600">অনলাইনে অর্ডার করতে অসুবিধা? প্রোডাক্টের নাম বা ছবি পাঠান, আমরা অর্ডার করে দেব।</span>
           <div className="mt-5 flex flex-wrap gap-2">
-            {hotline && <a href={`tel:${hotline}`} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-[#C2410C] px-4 font-bold text-white">কল করুন</a>}
+            {hotline && <a href={`tel:${hotline}`} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-offer px-4 font-bold text-white">কল করুন</a>}
             {cleanWhatsApp && <a href={`https://api.whatsapp.com/send?phone=${cleanWhatsApp}`} target="_blank" rel="noreferrer" onClick={() => trackWhatsAppClick('home_desktop_order_card')} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[#0F766E] bg-white px-4 font-bold text-[#0F766E]">WhatsApp</a>}
           </div>
     </div>

@@ -184,7 +184,7 @@ export default function WishlistPage() {
                       className={`mt-auto flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-sm font-semibold transition-colors ${
                         item.stockQuantity <= 0
                           ? 'cursor-not-allowed bg-gray-100 text-gray-400'
-                          : 'bg-teal-600 text-white hover:bg-teal-700'
+                          : 'bg-purchase text-white hover:bg-purchase-hover'
                       }`}
                     >
                       <ShoppingCart className="h-4 w-4" />
