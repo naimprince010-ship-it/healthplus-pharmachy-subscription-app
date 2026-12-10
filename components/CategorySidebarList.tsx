@@ -35,7 +35,7 @@ export default function CategorySidebarList({ categories }: { categories: Catego
         const items = categories.filter((category) => group.keys.has(resolveCategoryIconKey(category.slug, category.name)))
         if (!items.length) return null
         return <div key={group.label}>
-          <div className="border-y border-gray-50 bg-gray-50/70 px-4 py-2 text-[11px] font-bold uppercase tracking-widest text-gray-400">{group.label}</div>
+          <div className="border-y border-gray-50 bg-gray-50/70 px-4 py-2 text-[11px] font-bold uppercase tracking-widest text-purchase-muted">{group.label}</div>
           <div className="divide-y divide-gray-50/80">{items.map((category) => {
         const href = category.sidebarLinkUrl || `/category/${category.slug}`
         const isActive = pathname === href || pathname.startsWith(`${href}/`)
@@ -67,7 +67,7 @@ export default function CategorySidebarList({ categories }: { categories: Catego
               </div>
               <span
                 className={`text-[13.5px] font-medium transition-colors duration-300 ${
-                  isActive ? 'text-primary-dark' : 'text-gray-700 group-hover:text-primary-dark'
+                  isActive ? 'text-purchase' : 'text-gray-700 group-hover:text-purchase'
                 }`}
               >
                 {displayCategoryName(category.name)}
@@ -75,7 +75,7 @@ export default function CategorySidebarList({ categories }: { categories: Catego
             </div>
             <ChevronRight
               className={`h-3.5 w-3.5 transition-all duration-300 ${
-                isActive ? 'text-primary-light translate-x-1' : 'text-gray-300 group-hover:translate-x-1 group-hover:text-primary-light'
+                isActive ? 'text-purchase translate-x-1' : 'text-purchase-muted group-hover:translate-x-1 group-hover:text-purchase'
               }`}
             />
           </Link>

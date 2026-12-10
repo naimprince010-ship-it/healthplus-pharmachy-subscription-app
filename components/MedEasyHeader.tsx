@@ -299,7 +299,7 @@ export function MedEasyHeader({
           <div className="flex min-h-14 items-center justify-between gap-3 border-b border-white/10 py-2 md:hidden">
             <div className="flex min-h-11 items-center gap-2">
               <Link href="/" className="flex min-h-11 items-center gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-lg font-bold text-teal-600">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-lg font-bold text-purchase">
                   H
                 </span>
                 <strong className="block text-base text-white">
@@ -337,7 +337,7 @@ export function MedEasyHeader({
               className="hidden min-h-11 items-center gap-2 flex-shrink-0 group md:flex"
             >
               {/* Icon badge */}
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F766E] transition-transform duration-200 group-hover:scale-105">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purchase transition-transform duration-200 group-hover:scale-105">
                 <span className="text-lg font-bold text-white">H</span>
               </div>
 
@@ -353,8 +353,8 @@ export function MedEasyHeader({
                 >
                   Halalzi
                   <span
+                    className="text-purchase"
                     style={{
-                      color: "#0F766E",
                       fontWeight: 500,
                       fontSize: "0.75rem",
                       marginLeft: "2px",
@@ -364,7 +364,7 @@ export function MedEasyHeader({
                   </span>
                 </span>
                 <span
-                  className="text-[10px] font-medium tracking-wide text-slate-500"
+                  className="text-[10px] font-medium tracking-wide text-purchase-muted"
                   style={{ marginTop: "1px" }}
                 >
                   বিউটি ও দৈনন্দিন বাজার
@@ -387,12 +387,12 @@ export function MedEasyHeader({
                     suggestions.length > 0 && setShowSuggestions(true)
                   }
                   placeholder={searchPlaceholder}
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-5 pr-12 text-gray-900 placeholder-gray-500 focus:border-[#0F766E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-100"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-5 pr-12 text-gray-900 placeholder:text-purchase-muted focus:border-purchase focus:bg-white focus:outline-none focus:ring-2 focus:ring-purchase"
                 />
                 <button
                   type="submit"
                   aria-label="Search"
-                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg bg-[#0F766E] text-white transition-colors hover:bg-[#0B4F4A]"
+                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg bg-purchase text-white transition-colors hover:bg-purchase-hover"
                 >
                   <Search className="h-4 w-4" />
                 </button>
@@ -402,7 +402,7 @@ export function MedEasyHeader({
                   <div className="absolute left-0 right-0 top-full mt-2 rounded-lg bg-white shadow-lg ring-1 ring-black/5 overflow-hidden z-50">
                     {isLoadingSuggestions ? (
                       <div className="flex items-center justify-center py-4">
-                        <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+                        <Loader2 className="h-5 w-5 animate-spin text-purchase-muted" />
                         <span className="ml-2 text-sm text-gray-500">
                           Searching...
                         </span>
@@ -428,7 +428,7 @@ export function MedEasyHeader({
                                   className="h-full w-full object-cover"
                                 />
                               ) : (
-                                <div className="flex h-full w-full items-center justify-center text-gray-400 text-xs">
+                                <div className="flex h-full w-full items-center justify-center text-purchase-muted text-xs">
                                   No img
                                 </div>
                               )}
@@ -444,7 +444,7 @@ export function MedEasyHeader({
                                 </p>
                               )}
                             </div>
-                            <div className="flex-shrink-0 text-sm font-semibold text-teal-600">
+                            <div className="flex-shrink-0 text-sm font-semibold text-purchase">
                               ৳{item.price}
                             </div>
                           </Link>
@@ -469,10 +469,10 @@ export function MedEasyHeader({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onClick={() => setMobileSearchOpen(true)}
                   placeholder="কসমেটিক্স, গ্রোসারি বা ব্র্যান্ড খুঁজুন"
-                  className="h-12 w-full rounded-full border-0 bg-white/90 px-4 pr-10 text-sm text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-white/50"
+                  className="h-12 w-full rounded-full border-0 bg-white/90 px-4 pr-10 text-sm text-gray-900 placeholder:text-purchase-muted focus:outline-none focus:ring-2 focus:ring-white/50"
                   readOnly
                 />
-                <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-purchase-muted" />
               </form>
             </div>
 
@@ -484,7 +484,7 @@ export function MedEasyHeader({
                   target="_blank"
                   rel="noreferrer"
                   onClick={() => trackWhatsAppClick("header_desktop")}
-                  className="hidden min-h-11 items-center gap-2 rounded-xl border border-[#0F766E] px-3 text-sm font-bold text-[#0F766E] transition hover:bg-teal-50 md:inline-flex"
+                  className="hidden min-h-11 items-center gap-2 rounded-xl border border-purchase px-3 text-sm font-bold text-purchase transition hover:bg-teal-50 md:inline-flex"
                 >
                   <MessageCircle className="h-4 w-4" />
                   WhatsApp-এ অর্ডার
@@ -531,7 +531,7 @@ export function MedEasyHeader({
                         <Link
                           prefetch
                           href={profileHref}
-                          className="block px-4 py-2 text-sm font-medium text-teal-600 hover:bg-gray-100"
+                          className="block px-4 py-2 text-sm font-medium text-purchase hover:bg-gray-100"
                           onClick={() => setUserMenuOpen(false)}
                         >
                           {session.user?.role === "ADMIN"
@@ -613,7 +613,7 @@ export function MedEasyHeader({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={searchPlaceholder}
-                className="w-full border-0 bg-transparent py-2 text-gray-900 placeholder-gray-500 focus:outline-none"
+                className="w-full border-0 bg-transparent py-2 text-gray-900 placeholder:text-purchase-muted focus:outline-none"
                 autoFocus
               />
             </form>
@@ -621,7 +621,7 @@ export function MedEasyHeader({
               type="submit"
               onClick={handleSearch}
               aria-label="Submit search"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-teal-600 text-white"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-purchase text-white"
             >
               <Search className="h-4 w-4" />
             </button>
@@ -631,7 +631,7 @@ export function MedEasyHeader({
           <div className="flex-1 overflow-y-auto">
             {isLoadingSuggestions ? (
               <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+                <Loader2 className="h-6 w-6 animate-spin text-purchase-muted" />
                 <span className="ml-2 text-sm text-gray-500">Searching...</span>
               </div>
             ) : suggestions.length > 0 ? (
@@ -655,7 +655,7 @@ export function MedEasyHeader({
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center text-gray-400 text-xs">
+                        <div className="flex h-full w-full items-center justify-center text-purchase-muted text-xs">
                           No img
                         </div>
                       )}
@@ -671,7 +671,7 @@ export function MedEasyHeader({
                         </p>
                       )}
                     </div>
-                    <div className="flex-shrink-0 text-sm font-semibold text-teal-600">
+                    <div className="flex-shrink-0 text-sm font-semibold text-purchase">
                       ৳{item.price}
                     </div>
                   </Link>
@@ -736,7 +736,7 @@ export function MedEasyHeader({
                 <option value="">এলাকা নির্বাচন করুন</option>
                 {deliveryZones.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
               </select>
-              <button type="submit" className="mt-4 min-h-11 w-full rounded-lg bg-teal-700 px-4 font-semibold text-white">
+              <button type="submit" className="mt-4 min-h-11 w-full rounded-lg bg-purchase px-4 font-semibold text-white">
                 এলাকা সংরক্ষণ করুন
               </button>
             </>

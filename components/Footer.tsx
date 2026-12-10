@@ -81,7 +81,7 @@ const PaymentIcon = ({ iconKey }: { iconKey: string }) => {
     case 'amex':
       return <span className={iconStyles} style={{ backgroundColor: '#006FCF', color: 'white' }}>AMEX</span>
     case 'cod':
-      return <span className={iconStyles} style={{ backgroundColor: '#4CAF50', color: 'white' }}>COD</span>
+      return <span className={`${iconStyles} bg-purchase text-white`}>COD</span>
     default:
       return <span className={iconStyles}>{iconKey}</span>
   }
@@ -91,6 +91,7 @@ export function Footer({ settings, medicineShopEnabled }: FooterProps) {
   const brandDescription = !medicineShopEnabled && /ঔষধ|ওষুধ|medicine|prescription|প্রেসক্রিপশন/i.test(settings.brandDescription)
     ? ''
     : settings.brandDescription
+  const linkHoverColor = `color-mix(in srgb, ${settings.textColor} 80%, ${settings.hoverColor})`
   const quickLinks = medicineShopEnabled
     ? settings.quickLinks
     : settings.quickLinks.filter((link) => !/ঔষধ|ওষুধ|medicine|prescription|প্রেসক্রিপশন/i.test(`${link.label} ${link.href}`))
@@ -103,7 +104,7 @@ export function Footer({ settings, medicineShopEnabled }: FooterProps) {
           {/* Column 1: Brand Info */}
           <div>
             <div className="flex items-center space-x-2 mb-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: settings.hoverColor }}>
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-purchase">
                 <span className="text-xl font-bold text-white">H</span>
               </div>
               <span className="text-xl font-bold" style={{ color: settings.headingColor }}>
@@ -130,7 +131,7 @@ export function Footer({ settings, medicineShopEnabled }: FooterProps) {
                   rel="noopener noreferrer"
                   className="inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors"
                   style={{ color: settings.textColor }}
-                  onMouseEnter={(e) => (e.currentTarget.style.color = settings.hoverColor)}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = linkHoverColor)}
                   onMouseLeave={(e) => (e.currentTarget.style.color = settings.textColor)}
                 >
                   <SocialIcon platform={social.platform} className="h-5 w-5" />
@@ -152,9 +153,9 @@ export function Footer({ settings, medicineShopEnabled }: FooterProps) {
                 <li key={index}>
                   <Link
                     href={link.href}
-                    className="inline-flex min-h-11 min-w-11 items-center text-sm transition-colors"
+                    className="inline-flex min-h-11 min-w-11 items-center text-sm transition-colors hover:underline"
                     style={{ color: settings.textColor }}
-                    onMouseEnter={(e) => (e.currentTarget.style.color = settings.hoverColor)}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = linkHoverColor)}
                     onMouseLeave={(e) => (e.currentTarget.style.color = settings.textColor)}
                   >
                     {link.label}
@@ -177,9 +178,9 @@ export function Footer({ settings, medicineShopEnabled }: FooterProps) {
                 <li key={index}>
                   <Link
                     href={link.href}
-                    className="inline-flex min-h-11 min-w-11 items-center text-sm transition-colors"
+                    className="inline-flex min-h-11 min-w-11 items-center text-sm transition-colors hover:underline"
                     style={{ color: settings.textColor }}
-                    onMouseEnter={(e) => (e.currentTarget.style.color = settings.hoverColor)}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = linkHoverColor)}
                     onMouseLeave={(e) => (e.currentTarget.style.color = settings.textColor)}
                   >
                     {link.label}
@@ -206,9 +207,9 @@ export function Footer({ settings, medicineShopEnabled }: FooterProps) {
                 <Phone className="h-4 w-4 flex-shrink-0" />
                 <a
                   href={`tel:${settings.phone}`}
-                  className="inline-flex min-h-11 min-w-11 items-center transition-colors font-semibold text-base"
+                  className="inline-flex min-h-11 min-w-11 items-center transition-colors hover:underline font-semibold text-base"
                   style={{ color: settings.headingColor }}
-                  onMouseEnter={(e) => (e.currentTarget.style.color = settings.hoverColor)}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = linkHoverColor)}
                   onMouseLeave={(e) => (e.currentTarget.style.color = settings.headingColor)}
                 >
                   {settings.phone}
@@ -219,9 +220,9 @@ export function Footer({ settings, medicineShopEnabled }: FooterProps) {
                   <Mail className="h-4 w-4 flex-shrink-0" />
                   <a
                     href={`mailto:${settings.email}`}
-                    className="inline-flex min-h-11 min-w-11 items-center transition-colors"
+                    className="inline-flex min-h-11 min-w-11 items-center transition-colors hover:underline"
                     style={{ color: settings.textColor }}
-                    onMouseEnter={(e) => (e.currentTarget.style.color = settings.hoverColor)}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = linkHoverColor)}
                     onMouseLeave={(e) => (e.currentTarget.style.color = settings.textColor)}
                   >
                     {settings.email}
