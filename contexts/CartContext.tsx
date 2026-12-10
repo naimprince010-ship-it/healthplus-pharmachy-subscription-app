@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react'
+import { useCartTapSound } from '@/hooks/useCartTapSound'
 
 // Cart version - increment this when cart structure changes or pricing updates require clearing old carts
 // Version 4: Add unitLabelBn for dynamic unit labels (strip/pack/bottle/piece)
@@ -93,7 +94,9 @@ export function buildUnitLabelBn(opts: {
 
 interface CartContextType {
   items: CartItem[]
-  addItem: (item: Omit<CartItem, 'quantity'> & { quantity?: number }) => void
+  addItem: (item: Omit<CartItem, 'quantity'> & { quantity?: number }, options?: { silent?: boolean }) => void
+  tapSoundEnabled: boolean
+  setTapSoundEnabled: (enabled: boolean) => void
   removeItem: (itemId: string) => void
   updateQuantity: (itemId: string, quantity: number) => void
   clearCart: () => void
@@ -110,7 +113,16 @@ const CartContext = createContext<CartContextType | undefined>(undefined)
 
 export function CartProvider({ children }: { children: ReactNode }) {
   // Initialize with empty array to avoid hydration mismatch (server and client both start with [])
-  const [items, setItems] = useState<CartItem[]>([])
+  const [items, renderItems] = useState<CartItem[]>([])
+  const currentItems = useRef(items)
+  const { tapSoundEnabled, setTapSoundEnabled, playTap } = useCartTapSound()
+  // Apply each cart action once, including multiple additions in the same click.
+  // The accepted quantity is known while Safari still has the user's tap.
+  const setItems = useCallback((update: CartItem[] | ((previous: CartItem[]) => CartItem[])) => {
+    const next = typeof update === 'function' ? update(currentItems.current) : update
+    currentItems.current = next
+    renderItems(next)
+  }, [])
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
   const [isInitialized, setIsInitialized] = useState(false)
   const inventoryRequestRef = useRef<Promise<void> | null>(null)
@@ -122,7 +134,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (typeof window === 'undefined' || inventoryRequestRef.current) return
     const run = (async () => {
     try {
-      const productIds = [...new Set(items.flatMap((item) =>
+      const productIds = [...new Set(currentItems.current.flatMap((item) =>
         item.productId ? [item.productId] : []
       ))]
       if (productIds.length === 0) return
@@ -155,7 +167,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     inventoryRequestRef.current = run
     await run
     inventoryRequestRef.current = null
-  }, [items])
+  }, [setItems])
 
   // Load cart from localStorage after mount to avoid hydration mismatch
   useEffect(() => {
@@ -178,7 +190,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsInitialized(true)
     }
-  }, [])
+  }, [setItems])
 
   // Save cart to localStorage whenever items change (but only after initialization)
   useEffect(() => {
@@ -193,9 +205,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isInitialized) return
     void refreshStock()
-  }, [isInitialized])
+  }, [isInitialized, refreshStock])
 
-  const addItem = (item: Omit<CartItem, 'quantity'> & { quantity?: number }) => {
+  const addItem: CartContextType['addItem'] = (item, options) => {
+    let quantityAdded = 0
     setItems((prevItems) => {
       // For membership items, only allow one membership at a time (replace existing)
       if (item.type === 'MEMBERSHIP' && item.membershipPlanId) {
@@ -228,23 +241,25 @@ export function CartProvider({ children }: { children: ReactNode }) {
           if (isMedicineMatch || (isProductMatch && isVariantMatch)) {
             const stock = item.stockQuantity ?? i.stockQuantity
             const requested = i.quantity + (item.quantity || 1)
+            const quantity = stock === undefined ? requested : Math.min(requested, Math.max(0, stock))
+            quantityAdded += quantity - i.quantity
             return {
               ...i,
               stockQuantity: stock,
-              quantity: stock === undefined ? requested : Math.min(requested, Math.max(0, stock)),
+              quantity,
             }
           }
           return i
         })
       }
       const stock = item.stockQuantity
+      quantityAdded = stock === undefined ? (item.quantity || 1) : Math.min(item.quantity || 1, Math.max(0, stock))
       return [...prevItems, {
         ...item,
-        quantity: stock === undefined
-          ? (item.quantity || 1)
-          : Math.min(item.quantity || 1, Math.max(0, stock)),
+        quantity: quantityAdded,
       }]
     })
+    if (quantityAdded > 0 && !options?.silent && item.type !== 'MEMBERSHIP') playTap()
   }
 
   const removeItem = (itemId: string) => {
@@ -282,6 +297,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       value={{
         items,
         addItem,
+        tapSoundEnabled,
+        setTapSoundEnabled,
         removeItem,
         updateQuantity,
         clearCart,

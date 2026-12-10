@@ -121,7 +121,7 @@ export function ProductPurchasePanel(p: Props) {
       slug: p.slug,
       unitLabelBn: variant?.unitLabel,
       stockQuantity: stock,
-    });
+    }, { silent: checkout });
     trackAddToCart(
       {
         item_id: p.productId,
