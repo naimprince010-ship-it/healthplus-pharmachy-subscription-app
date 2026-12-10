@@ -103,6 +103,24 @@ a,
   box-shadow: 0 0 0 4px #115e59;
 }
 
+@media (hover: hover) {
+  .category-sidebar a:not([aria-current]):hover {
+    @apply bg-store-canvas text-purchase;
+  }
+
+  .category-sidebar a:hover .sidebar-icon {
+    @apply bg-white;
+  }
+
+  .category-sidebar a:hover .sidebar-chevron {
+    @apply text-purchase;
+  }
+}
+
+.category-sidebar a:focus-visible {
+  @apply outline-2 outline-purchase -outline-offset-2;
+}
+
 /* Hide scrollbar for horizontal scroll sections like MedEasy */
 .scrollbar-hide {
   -ms-overflow-style: none;  /* IE and Edge */
