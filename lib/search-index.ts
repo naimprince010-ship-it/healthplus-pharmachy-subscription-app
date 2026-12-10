@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client'
 import { getCachedData, setCachedData, invalidateCache } from '@/lib/cache'
 import { GROCERY_CATEGORY_SLUG, isGroceryShopEnabled, isMedicineShopEnabled } from '@/lib/site-features'
 
+import { timeSearch } from '@/lib/search/timing'
+
 const CACHE_KEY_TOP_PRODUCTS = 'search:top-products'
 const CACHE_TTL_TOP_PRODUCTS = 60 * 60 * 24 // 24 hours
 const CACHE_TTL_SEARCH = 60 * 60 // 1 hour
@@ -41,7 +43,15 @@ export interface SearchResult {
   correctedQuery?: string
 }
 
-function mapToSearchableProduct(p: any): SearchableProduct {
+const productFields = {
+  id: true, type: true, name: true, slug: true, brandName: true, description: true,
+  sellingPrice: true, mrp: true, stockQuantity: true, imageUrl: true, discountPercentage: true,
+  popularityScore: true, isFeatured: true, sizeLabel: true,
+  category: { select: { name: true, slug: true } },
+  medicine: { select: { id: true, manufacturer: true, brandName: true, genericName: true, discountPercentage: true, packSize: true } },
+} satisfies Prisma.ProductSelect
+
+function mapToSearchableProduct(p: Prisma.ProductGetPayload<{ select: typeof productFields }>): SearchableProduct {
   return {
     id: p.id,
     type: p.type,
@@ -86,10 +96,7 @@ export async function getTopProducts(limit: number = 40): Promise<{ products: Se
           ? { NOT: { category: { slug: GROCERY_CATEGORY_SLUG } } }
           : {}),
       },
-      include: {
-        category: true,
-        medicine: true,
-      },
+      select: productFields,
       orderBy: [
         { isFeatured: 'desc' },
         { popularityScore: 'desc' },
@@ -119,6 +126,7 @@ export async function getSearchIndex(): Promise<{ products: SearchableProduct[] 
 export function invalidateSearchIndex(): void {
   // Clear the top products cache.
   // We can't easily clear all search permutations, but they expire in 1 hr.
+  recentRankings.clear()
   invalidateCache(CACHE_KEY_TOP_PRODUCTS).catch(console.error)
 }
 
@@ -177,6 +185,87 @@ function buildIlikeOr(terms: string[]): Prisma.ProductWhereInput[] {
   return ors
 }
 
+type RankedId = { id: string; score: number; combinedScore: number }
+const recentRankings = new Map<string, { rows: RankedId[]; expiresAt: number }>()
+const RANKING_TTL_MS = 30_000
+const MAX_RECENT_RANKINGS = 128
+
+async function rankCandidates(query: string, limit: number, ftsTerms: string[], containsTerms: string[]): Promise<RankedId[]> {
+  const medicineEnabled = isMedicineShopEnabled()
+  const groceriesEnabled = isGroceryShopEnabled()
+  const key = JSON.stringify([query.toLowerCase(), limit, medicineEnabled, groceriesEnabled])
+  const recent = recentRankings.get(key)
+  if (recent && recent.expiresAt > Date.now()) return recent.rows
+
+  const phrase = query.replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim()
+  const ftsQuery = ftsTerms.map((term) => `${term}:*`).join(' | ')
+  const substringFilters = buildIlikeOr(containsTerms)
+  const active = { isActive: true, deletedAt: null }
+  const candidateFields = {
+    id: true, name: true, type: true, popularityScore: true, isFeatured: true,
+    ...(!groceriesEnabled && { category: { select: { slug: true } } }),
+  } satisfies Prisma.ProductSelect
+
+  // These searches are independent. Fetch only ranking fields until the winning IDs are known.
+  const [titleRows, textRows, substringRows] = await Promise.all([
+    phrase.length >= 3 ? timeSearch('title', prisma.product.findMany({
+      where: { ...active, name: { contains: phrase, mode: 'insensitive' } },
+      select: candidateFields,
+      take: limit,
+    })) : [],
+    ftsQuery ? timeSearch('fulltext', prisma.product.findMany({
+      where: {
+        ...active,
+        OR: [
+          { name: { search: ftsQuery } }, { brandName: { search: ftsQuery } },
+          { description: { search: ftsQuery } }, { medicine: { genericName: { search: ftsQuery } } },
+          { medicine: { manufacturer: { search: ftsQuery } } }, { medicine: { uses: { search: ftsQuery } } },
+        ],
+      },
+      select: candidateFields,
+      take: limit * 4,
+    })) : [],
+    substringFilters.length ? timeSearch('substring', prisma.product.findMany({
+      where: { ...active, OR: substringFilters },
+      select: candidateFields,
+      take: limit * 4,
+    })) : [],
+  ])
+
+  // Preserve the original candidate order for ties, regardless of which query finished first.
+  const candidates = new Map<string, (typeof titleRows)[number]>()
+  for (const p of [...titleRows, ...textRows, ...substringRows]) {
+    if (!candidates.has(p.id)) candidates.set(p.id, p)
+  }
+  const rows = Array.from(candidates.values())
+  const maxPopularity = Math.max(1, ...rows.map(p => p.popularityScore))
+  const queryLower = query.toLowerCase()
+  const phraseLower = phrase.toLowerCase()
+  const winners = rows
+    .filter(p => (medicineEnabled || p.type !== 'MEDICINE') &&
+      (groceriesEnabled || p.category?.slug !== GROCERY_CATEGORY_SLUG))
+    .map(p => {
+      const name = p.name.toLowerCase()
+      const score = name.startsWith(queryLower) ? 0.9 : 0.6
+      const phraseBoost = phrase.length >= 3 && name.includes(phraseLower) ? 0.35 : 0
+      const combinedScore = phraseBoost + score * 0.6 + p.popularityScore / maxPopularity * 0.3 + (p.isFeatured ? 0.1 : 0)
+      return { id: p.id, score, combinedScore }
+    })
+    .sort((a, b) => b.combinedScore - a.combinedScore)
+    .slice(0, limit)
+
+  // A warm worker can reuse the ranking. Prices, stock and publication status are read below on every DB search.
+  if (winners.length && query.length <= 160) {
+    recentRankings.delete(key)
+    if (recentRankings.size >= MAX_RECENT_RANKINGS) {
+      const oldest = recentRankings.keys().next()
+      if (!oldest.done) recentRankings.delete(oldest.value)
+    }
+    recentRankings.set(key, { rows: winners, expiresAt: Date.now() + RANKING_TTL_MS })
+  }
+  return winners
+}
+
 export async function searchProducts(
   query: string,
   limit: number = 40,
@@ -205,126 +294,25 @@ export async function searchProducts(
   }
 
   const cacheKey = `search:query:v3:${rawQuery.toLowerCase()}:${limit}`
-  const cachedResults = await getCachedData<SearchResult[]>(cacheKey)
+  const cachedResults = await timeSearch('cache_read', getCachedData<SearchResult[]>(cacheKey))
   if (cachedResults) return filterSearchResultsByRetailScope(cachedResults)
 
   try {
-    let products: any[] = []
-
-    // Strong signal: whole query (normalized) appears in title — avoids OR-token flooding (e.g. "Hair").
-    const phrase = rawQuery
-      .replace(/[\u2013\u2014]/g, '-')
-      .replace(/\s+/g, ' ')
-      .trim()
-    if (phrase.length >= 3) {
-      const phraseRows = await prisma.product.findMany({
-        where: {
-          isActive: true,
-          deletedAt: null,
-          name: { contains: phrase, mode: 'insensitive' },
-        },
-        include: { category: true, medicine: true },
-        take: limit,
-      })
-      for (const p of phraseRows) {
-        products.push(p)
-      }
-    }
-
-    if (ftsTerms.length > 0) {
-      const ftsQuery = ftsTerms.map((term) => `${term}:*`).join(' | ')
-      const ftsRows = await prisma.product.findMany({
-        where: {
-          isActive: true,
-          deletedAt: null,
-          OR: [
-            { name: { search: ftsQuery } } as any,
-            { brandName: { search: ftsQuery } } as any,
-            { description: { search: ftsQuery } } as any,
-            { medicine: { genericName: { search: ftsQuery } } } as any,
-            { medicine: { manufacturer: { search: ftsQuery } } } as any,
-            { medicine: { uses: { search: ftsQuery } } } as any,
-          ],
-        },
-        include: {
-          category: true,
-          medicine: true,
-        },
-        take: limit * 4,
-      })
-      const seenFts = new Set(products.map((p: { id: string }) => p.id))
-      for (const p of ftsRows) {
-        if (!seenFts.has(p.id)) {
-          seenFts.add(p.id)
-          products.push(p)
-        }
-      }
-    }
-
-    // Always merge ILIKE + slug: OR-FTS + `take` returns an arbitrary slice; noisy tokens like
-    // `4:*` used to flood FTS so the real product never appeared. ILIKE finds title/substring matches.
-    const ilikeOrs = buildIlikeOr(containsTerms)
-    const slugOrs = containsTerms
-      .filter((term) => !/^\d$/.test(term))
-      .map((term) => ({ slug: { contains: term, mode: 'insensitive' as const } }))
-    const combinedOr = [...ilikeOrs, ...slugOrs]
-
-    let fallbackProducts: any[] = []
-    if (combinedOr.length > 0) {
-      fallbackProducts = await prisma.product.findMany({
-        where: {
-          isActive: true,
-          deletedAt: null,
-          OR: combinedOr,
-        },
-        include: {
-          category: true,
-          medicine: true,
-        },
-        take: limit * 4,
-      })
-    }
-    const seen = new Set<string>()
-    for (const p of products) seen.add(p.id)
-    for (const p of fallbackProducts) {
-      if (!seen.has(p.id)) {
-        seen.add(p.id)
-        products.push(p)
-      }
-    }
-
-    const maxPopularity = Math.max(...products.map((p: any) => p.popularityScore ?? 0), 1)
-
-    const searchResults: SearchResult[] = products.map((p) => {
-      const item = mapToSearchableProduct(p)
-
-      // Calculate a pseudo-score (Postgres FTS doesn't return score in standard Prisma client yet)
-      const rawPopularity = (p as any).popularityScore ?? 0
-      const normalizedPopularity = rawPopularity / maxPopularity
-      const featuredBonus = item.isFeatured ? 0.1 : 0
-
-      // Match quality heuristic (exact startsWith > contains)
-      const exactMatch = item.name.toLowerCase().startsWith(query.toLowerCase()) ? 0.9 : 0.6
-      const phraseBoost =
-        phrase.length >= 3 && item.name.toLowerCase().includes(phrase.toLowerCase()) ? 0.35 : 0
-
-      const combinedScore = phraseBoost + exactMatch * 0.6 + normalizedPopularity * 0.3 + featuredBonus
-
-      return {
-        item,
-        score: exactMatch,
-        combinedScore,
-      }
-    })
-
-    // Sort by combined score
-    searchResults.sort((a, b) => b.combinedScore - a.combinedScore)
-    let finalResults = filterSearchResultsByRetailScope(searchResults).slice(0, limit)
+    const winners = await timeSearch('ranking', rankCandidates(rawQuery, limit, ftsTerms, containsTerms))
+    const details = winners.length ? await timeSearch('details', prisma.product.findMany({
+      where: { isActive: true, deletedAt: null, id: { in: winners.map(row => row.id) } },
+      select: productFields,
+    })) : []
+    const byId = new Map(details.map(p => [p.id, mapToSearchableProduct(p)]))
+    const finalResults = filterSearchResultsByRetailScope(winners.flatMap(({ id, score, combinedScore }) => {
+      const item = byId.get(id)
+      return item ? [{ item, score, combinedScore }] : []
+    }))
 
     // --- NEW: Fuzzy Logic Fallback ---
     // If we still have 0 results, let's try a very basic fuzzy match against known names/generics
     if (finalResults.length === 0 && query.length > 3 && !isRetry) {
-      const fuzzyMatch = await findFuzzyMatch(query)
+      const fuzzyMatch = await timeSearch('fuzzy', findFuzzyMatch(query))
       if (fuzzyMatch && fuzzyMatch.toLowerCase() !== query.toLowerCase()) {
         // Recursively call search with the corrected term, but prevent infinite loop
         const correctedResults = await searchProducts(fuzzyMatch, limit, true)
@@ -343,7 +331,7 @@ export async function searchProducts(
     // ---------------------------------
 
     // Store in Redis
-    await setCachedData(cacheKey, finalResults, CACHE_TTL_SEARCH)
+    await timeSearch('cache_write', setCachedData(cacheKey, finalResults, CACHE_TTL_SEARCH))
 
     return finalResults
   } catch (error) {
@@ -364,7 +352,7 @@ export async function searchProductsByPrefix(
   if (!rawQuery) return []
 
   try {
-    const rows = await prisma.product.findMany({
+    const rows = await timeSearch('prefix', prisma.product.findMany({
       where: {
         isActive: true,
         deletedAt: null,
@@ -374,17 +362,14 @@ export async function searchProductsByPrefix(
           { brandName: { startsWith: rawQuery, mode: 'insensitive' as const } },
         ],
       },
-      include: {
-        category: true,
-        medicine: true,
-      },
+      select: productFields,
       orderBy: [
         { isFeatured: 'desc' },
         { popularityScore: 'desc' },
         { name: 'asc' },
       ],
       take: limit * 3,
-    })
+    }))
 
     const mapped: SearchResult[] = rows.map((p) => {
       const item = mapToSearchableProduct(p)
@@ -454,6 +439,7 @@ async function findFuzzyMatch(query: string): Promise<string | null> {
     let minDistance = 3 // Only consider matches with distance <= 2 for accuracy
 
     for (const name of dictionary) {
+      if (Math.abs(q.length - name.length) >= minDistance) continue
       const distance = levenshteinDistance(q, name.toLowerCase())
       if (distance < minDistance) {
         minDistance = distance

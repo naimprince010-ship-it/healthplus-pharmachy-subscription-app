@@ -118,7 +118,7 @@ export function MedEasyHeader({
     pathname.startsWith("/products/");
   const [mounted, setMounted] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const query = searchQuery.trim();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
@@ -131,49 +131,35 @@ export function MedEasyHeader({
     setMounted(true);
   }, []);
 
-  // Debounce search query (300ms)
   useEffect(() => {
-    const handle = setTimeout(() => {
-      setDebouncedQuery(searchQuery.trim());
-    }, 300);
-    return () => clearTimeout(handle);
-  }, [searchQuery]);
+    setSuggestions([]);
+    setShowSuggestions(false);
+    setIsLoadingSuggestions(Boolean(query));
+    if (!query) return;
 
-  // Fetch suggestions when debounced query changes
-  useEffect(() => {
-    if (!debouncedQuery) {
-      setSuggestions([]);
-      setShowSuggestions(false);
-      return;
-    }
-
-    let cancelled = false;
-
-    const fetchSuggestions = async () => {
-      setIsLoadingSuggestions(true);
+    const request = new AbortController();
+    const timer = setTimeout(async () => {
       try {
-        const res = await fetch(
-          `/api/search?q=${encodeURIComponent(debouncedQuery)}&limit=10`,
-        );
-        const data = await res.json();
-        if (!cancelled) {
+        const params = new URLSearchParams({ q: query, limit: "10", mode: "suggestions" });
+        const response = await fetch(`/api/search?${params}`, { signal: request.signal });
+        if (!response.ok) throw new Error("Search failed");
+        const data = await response.json();
+        if (!request.signal.aborted) {
           setSuggestions(data.items ?? []);
           setShowSuggestions(true);
         }
       } catch {
-        if (!cancelled) {
-          setSuggestions([]);
-        }
+        if (!request.signal.aborted) setSuggestions([]);
       } finally {
-        if (!cancelled) setIsLoadingSuggestions(false);
+        if (!request.signal.aborted) setIsLoadingSuggestions(false);
       }
-    };
+    }, 300);
 
-    fetchSuggestions();
     return () => {
-      cancelled = true;
+      clearTimeout(timer);
+      request.abort();
     };
-  }, [debouncedQuery]);
+  }, [query]);
 
   // Handle click outside to close dropdowns
   useEffect(() => {
@@ -414,7 +400,7 @@ export function MedEasyHeader({
                             key={item.id}
                             href={item.href}
                             onClick={handleSuggestionClick}
-                            prefetch={true}
+                            prefetch={false}
                             className="flex w-full items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left"
                           >
                             <div className="h-12 w-12 flex-shrink-0 rounded-lg bg-gray-100 overflow-hidden">
@@ -450,7 +436,7 @@ export function MedEasyHeader({
                           </Link>
                         ))}
                       </div>
-                    ) : debouncedQuery.length >= 1 ? (
+                    ) : query.length >= 1 ? (
                       <div className="py-4 text-center text-sm text-gray-500">
                         No products found
                       </div>
@@ -599,6 +585,7 @@ export function MedEasyHeader({
               type="button"
               onClick={() => {
                 setMobileSearchOpen(false);
+                setSearchQuery("");
                 setShowSuggestions(false);
               }}
               aria-label="Close search"
@@ -641,7 +628,7 @@ export function MedEasyHeader({
                     key={item.id}
                     href={item.href}
                     onClick={handleSuggestionClick}
-                    prefetch={true}
+                    prefetch={false}
                     className="flex w-full items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left border-b border-gray-100"
                   >
                     <div className="h-14 w-14 flex-shrink-0 rounded-lg bg-gray-100 overflow-hidden">
@@ -677,7 +664,7 @@ export function MedEasyHeader({
                   </Link>
                 ))}
               </div>
-            ) : debouncedQuery.length >= 2 ? (
+            ) : query.length >= 2 ? (
               <div className="py-8 text-center text-sm text-gray-500">
                 No products found
               </div>
