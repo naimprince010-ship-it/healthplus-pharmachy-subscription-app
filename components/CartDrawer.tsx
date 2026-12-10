@@ -65,6 +65,8 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
     isDrawerOpen,
     closeDrawer,
     refreshStock,
+    tapSoundEnabled,
+    setTapSoundEnabled,
   } = useCart();
 
   const [bestSellers, setBestSellers] = useState<BestSellerProduct[]>([]);
@@ -96,7 +98,7 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "";
     };
-  }, [isDrawerOpen, closeDrawer]);
+  }, [isDrawerOpen, closeDrawer, refreshStock]);
 
   // Fetch best sellers for upsell when drawer opens
   useEffect(() => {
@@ -179,6 +181,16 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
               </span>
             )}
           </div>
+          <label className="ml-auto flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-2 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={tapSoundEnabled}
+              onChange={(event) => setTapSoundEnabled(event.target.checked)}
+              className="h-4 w-4 accent-teal-700"
+            />
+            ট্যাপ সাউন্ড
+          </label>
           <button
             type="button"
             onClick={closeDrawer}

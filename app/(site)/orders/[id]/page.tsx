@@ -219,7 +219,7 @@ export default function OrderTrackingPage() {
             category: item.category,
             genericName: item.genericName,
             slug: item.slug,
-          })
+          }, { silent: true })
         }
         
         setReorderMessage({
