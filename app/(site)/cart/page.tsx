@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import Image from 'next/image'
-import { useCart, buildUnitLabelBn } from '@/contexts/CartContext'
+import { useCart, buildUnitLabelBn, getCartItemKey } from '@/contexts/CartContext'
 import { useWishlist } from '@/contexts/WishlistContext'
 import { useSession } from 'next-auth/react'
 import { ArrowLeft, X, Heart, Minus, Plus, Clock, Lock, ChevronRight, Truck, ShoppingCart } from 'lucide-react'
@@ -420,7 +420,7 @@ export default function CartPage() {
         <div className="space-y-3 lg:grid lg:grid-cols-3 lg:gap-6 lg:space-y-0">
           <div className="lg:col-span-2 space-y-3">
             {items.map((item) => {
-              const itemId = item.medicineId || item.productId || ''
+              const itemId = getCartItemKey(item)
               const hasDiscount = item.mrp && item.mrp > item.price
               const requiresPrescription = item.category?.toLowerCase().includes('antibiotic') ||
                 item.category?.toLowerCase().includes('prescription')
@@ -511,6 +511,10 @@ export default function CartPage() {
                             onClick={() => updateQuantity(itemId, item.quantity + 1)}
                             className="flex h-8 w-8 items-center justify-center text-gray-600 hover:bg-gray-50"
                             aria-label="Increase quantity"
+                            disabled={
+                              item.stockQuantity !== undefined &&
+                              item.quantity >= item.stockQuantity
+                            }
                           >
                             <Plus className="h-4 w-4" />
                           </button>

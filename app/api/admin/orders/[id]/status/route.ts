@@ -63,6 +63,7 @@ export async function PATCH(
               select: {
                 medicineId: true,
                 productId: true,
+                variantId: true,
                 quantity: true,
               },
             },

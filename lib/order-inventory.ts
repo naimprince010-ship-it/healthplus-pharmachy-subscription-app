@@ -1,6 +1,7 @@
 export type InventoryLine = {
   medicineId?: string | null
   productId?: string | null
+  variantId?: string | null
   quantity: number
 }
 
@@ -14,6 +15,7 @@ type StockDelegate = {
 export type InventoryTransaction = {
   medicine: StockDelegate
   product: StockDelegate
+  productVariant?: StockDelegate
 }
 
 export class InventoryUnavailableError extends Error {
@@ -21,6 +23,16 @@ export class InventoryUnavailableError extends Error {
     super('INVENTORY_UNAVAILABLE')
     this.name = 'InventoryUnavailableError'
   }
+}
+
+function inventoryTarget(tx: InventoryTransaction, line: InventoryLine) {
+  if (line.variantId) {
+    if (!line.productId || !tx.productVariant) throw new InventoryUnavailableError()
+    return { delegate: tx.productVariant, where: { id: line.variantId, productId: line.productId } }
+  }
+  if (line.medicineId) return { delegate: tx.medicine, where: { id: line.medicineId } }
+  if (line.productId) return { delegate: tx.product, where: { id: line.productId } }
+  return null
 }
 
 /**
@@ -33,13 +45,11 @@ export async function reserveOrderInventory(
   lines: InventoryLine[],
 ): Promise<void> {
   for (const line of lines) {
-    const id = line.medicineId ?? line.productId
-    if (!id) continue
-
-    const delegate = line.medicineId ? tx.medicine : tx.product
-    const claimed = await delegate.updateMany({
+    const target = inventoryTarget(tx, line)
+    if (!target) continue
+    const claimed = await target.delegate.updateMany({
       where: {
-        id,
+        ...target.where,
         isActive: true,
         inStock: true,
         stockQuantity: { gte: line.quantity },
@@ -53,8 +63,8 @@ export async function reserveOrderInventory(
       throw new InventoryUnavailableError()
     }
 
-    await delegate.updateMany({
-      where: { id, stockQuantity: 0 },
+    await target.delegate.updateMany({
+      where: { ...target.where, stockQuantity: 0 },
       data: { inStock: false },
     })
   }
@@ -66,12 +76,10 @@ export async function restoreOrderInventory(
   lines: InventoryLine[],
 ): Promise<void> {
   for (const line of lines) {
-    const id = line.medicineId ?? line.productId
-    if (!id) continue
-
-    const delegate = line.medicineId ? tx.medicine : tx.product
-    await delegate.updateMany({
-      where: { id },
+    const target = inventoryTarget(tx, line)
+    if (!target) continue
+    await target.delegate.updateMany({
+      where: target.where,
       data: {
         stockQuantity: { increment: line.quantity },
         inStock: true,

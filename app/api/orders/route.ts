@@ -29,6 +29,7 @@ const createOrderSchema = z.object({
     z.object({
       medicineId: z.string().optional(),
       productId: z.string().optional(),
+      variantId: z.string().optional(),
       membershipPlanId: z.string().optional(),
       quantity: z.number().int().positive(),
       price: z.number().positive(),
@@ -308,9 +309,13 @@ export async function POST(request: NextRequest) {
                   }
                 }
                 const product = products.find((p) => p.id === item.productId)!
-                const price = product.sellingPrice
+                const variant = item.variantId
+                  ? product.variants.find((entry) => entry.id === item.variantId)
+                  : null
+                const price = variant?.sellingPrice ?? product.sellingPrice
                 return {
                   productId: item.productId,
+                  variantId: item.variantId,
                   quantity: item.quantity,
                   price,
                   discount: 0,

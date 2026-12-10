@@ -291,6 +291,7 @@ export default function CheckoutPage() {
     items.map((item) => ({
       medicineId: item.medicineId,
       productId: item.productId,
+      variantId: item.variantId,
       membershipPlanId: item.membershipPlanId,
       quantity: item.quantity,
       price: item.price,
@@ -511,9 +512,13 @@ export default function CheckoutPage() {
 
       setHasSubmittedOrder(true);
       clearCart();
-      router.replace(
-        `/order-success?orderId=${data.order.id}&amount=${Math.round(orderTotal ?? grandTotal)}&paymentMethod=${paymentMethod}`,
-      );
+      const receipt = new URLSearchParams({
+        orderId: data.order.id,
+        orderNumber: data.order.orderNumber,
+        amount: String(Math.round(orderTotal ?? grandTotal)),
+        paymentMethod,
+      });
+      router.replace(`/order-success?${receipt}`);
     } catch (err) {
       console.error("Checkout error:", err);
       setError("একটি ত্রুটি ঘটেছে। অনুগ্রহ করে আবার চেষ্টা করুন।");

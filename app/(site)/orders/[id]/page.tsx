@@ -3,7 +3,7 @@
 import { useParams, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import { ArrowLeft, Phone, Loader2, CheckCircle, Circle, MapPin, Clock, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Phone, Loader2, CheckCircle, Circle, MapPin, Clock, Package, RefreshCw } from 'lucide-react'
 import { useCart } from '@/contexts/CartContext'
 import Image from 'next/image'
 import { getStorefrontImageUrl } from '@/lib/image-url'
@@ -451,20 +451,20 @@ export default function OrderTrackingPage() {
           <div className="space-y-3">
             {order.items.map((item) => {
               const itemData = item.medicine || item.product
-              const imageUrl = getStorefrontImageUrl(itemData?.imageUrl) || '/placeholder-medicine.png'
+              const imageUrl = getStorefrontImageUrl(itemData?.imageUrl)
               const name = itemData?.name || 'Unknown Item'
               const unit = itemData?.unit || 'pcs'
 
               return (
                 <div key={item.id} className="flex items-center gap-3">
-                  <div className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg bg-gray-100">
-                    <Image
+                  <div className="relative grid h-12 w-12 flex-shrink-0 place-items-center overflow-hidden rounded-lg bg-gray-100">
+                    {imageUrl ? <Image
                       src={imageUrl}
-                      alt={name}
+                      alt=""
                       fill
                       className="object-cover"
                       sizes="48px"
-                    />
+                    /> : <Package aria-hidden="true" className="h-5 w-5 text-gray-500" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="truncate text-sm font-medium text-gray-900">{name}</p>

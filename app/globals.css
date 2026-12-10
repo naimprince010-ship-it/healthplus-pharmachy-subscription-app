@@ -47,12 +47,6 @@ html:has(.product-image-dialog:modal) {
   overscroll-behavior: none;
 }
 
-@media (width < 64rem) {
-  body:has([data-product-purchase-bar]) [data-cookie-banner] {
-    bottom: calc(4rem + 1px + env(safe-area-inset-bottom, 0px));
-  }
-}
-
 h1,
 h2,
 h3,

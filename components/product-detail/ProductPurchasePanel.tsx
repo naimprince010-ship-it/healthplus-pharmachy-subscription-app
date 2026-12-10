@@ -44,7 +44,7 @@ const money = (n: number) =>
 
 export function ProductPurchasePanel(p: Props) {
   const router = useRouter();
-  const { addItem, openDrawer, total } = useCart();
+  const { addItem, openDrawer, total, items } = useCart();
   const [qty, setQty] = useState(1);
   const anchor = useRef<HTMLDivElement>(null);
   const [sticky, setSticky] = useState(false);
@@ -76,6 +76,12 @@ export function ProductPurchasePanel(p: Props) {
   const discount = variant?.discountPercentage ?? base.discountPercent;
   const stock = variant?.stockQuantity ?? p.stockQuantity;
   const out = stock <= 0;
+  const cartLine = items.find((item) =>
+    item.productId === p.productId &&
+    (variant ? item.variantId === variant.id : !item.variantId)
+  );
+  const availableToAdd = Math.max(0, stock - (cartLine?.quantity ?? 0));
+  const showStickyBar = sticky && !footerVisible;
   useEffect(() => {
     const node = anchor.current;
     if (!node) return;
@@ -99,7 +105,7 @@ export function ProductPurchasePanel(p: Props) {
     checkout = false,
     source: "buy_box" | "sticky_bar" = "buy_box",
   ) => {
-    if (out) return;
+    if (out || qty > availableToAdd) return;
     addItem({
       id: variant ? `${p.productId}-${variant.id}` : p.productId,
       productId: p.productId,
@@ -114,6 +120,7 @@ export function ProductPurchasePanel(p: Props) {
       mrp: effectiveMrp,
       slug: p.slug,
       unitLabelBn: variant?.unitLabel,
+      stockQuantity: stock,
     });
     trackAddToCart(
       {
@@ -193,30 +200,44 @@ export function ProductPurchasePanel(p: Props) {
         </fieldset>
       )}
       {!out && (
+        <div>
         <div className="flex h-12 w-36 items-center rounded-xl border border-slate-200">
           <button
             type="button"
             onClick={() => setQty((q) => Math.max(1, q - 1))}
             className="flex h-11 w-11 items-center justify-center"
             aria-label="পরিমাণ কমান"
+            disabled={qty <= 1}
           >
             <Minus className="h-4 w-4" />
           </button>
           <span className="flex-1 text-center font-bold">{qty}</span>
           <button
             type="button"
-            onClick={() => setQty((q) => Math.min(stock, q + 1))}
+            onClick={() => setQty((q) => Math.min(stock - (cartLine?.quantity ?? 0), q + 1))}
             className="flex h-11 w-11 items-center justify-center"
             aria-label="পরিমাণ বাড়ান"
+            disabled={qty >= Math.max(0, stock - (cartLine?.quantity ?? 0))}
           >
             <Plus className="h-4 w-4" />
           </button>
+        </div>
+        {availableToAdd <= 0 && (
+          <p className="mt-2 text-sm font-semibold text-red-700">
+            সর্বোচ্চ স্টক ইতিমধ্যে কার্টে আছে
+          </p>
+        )}
+        {availableToAdd > 0 && qty >= availableToAdd && (
+          <p className="mt-2 text-sm font-semibold text-red-700">
+            {availableToAdd}টির বেশি নেওয়া যাবে না
+          </p>
+        )}
         </div>
       )}
       <div ref={anchor} className="grid gap-3 sm:grid-cols-2">
         <button
           type="button"
-          disabled={out}
+          disabled={out || availableToAdd <= 0 || qty > availableToAdd}
           onClick={() => add()}
           className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 font-bold text-white disabled:bg-slate-200 disabled:text-slate-500"
         >
@@ -225,7 +246,7 @@ export function ProductPurchasePanel(p: Props) {
         </button>
         <button
           type="button"
-          disabled={out}
+          disabled={out || availableToAdd <= 0 || qty > availableToAdd}
           onClick={() => add(true)}
           className="min-h-12 rounded-xl bg-[#C2410C] px-5 font-bold text-white disabled:bg-slate-200 disabled:text-slate-500"
         >
@@ -264,60 +285,23 @@ export function ProductPurchasePanel(p: Props) {
           ক্যাশ অন ডেলিভারি
         </span>
       </div>
-      {sticky && !footerVisible && !out && (
-        <>
-          <div className="fixed inset-x-0 top-[108px] z-40 hidden h-16 border-b bg-white px-6 shadow-lg lg:block">
-            <div className="mx-auto flex h-full max-w-[1320px] items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{p.name}</p>
-                <strong className="text-teal-900">{money(price)}</strong>
-              </div>
-              <button
-                type="button"
-                onClick={() => add(false, "sticky_bar")}
-                className="min-h-11 rounded-xl bg-teal-700 px-8 font-bold text-white"
-              >
-                কার্টে যোগ করুন
-              </button>
-            </div>
-          </div>
-          <div data-product-purchase-bar className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-[auto_1fr_1fr] gap-2 border-t bg-white p-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] shadow-2xl lg:hidden">
-            <div className="flex h-12 items-center rounded-xl border">
-              <button
-                type="button"
-                onClick={() => setQty((q) => Math.max(1, q - 1))}
-                className="h-11 w-11"
-                aria-label="পরিমাণ কমান"
-              >
-                −
-              </button>
-              <span className="w-7 text-center font-bold">{qty}</span>
-              <button
-                type="button"
-                onClick={() => setQty((q) => Math.min(stock, q + 1))}
-                className="h-11 w-11"
-                aria-label="পরিমাণ বাড়ান"
-              >
-                +
-              </button>
+      {showStickyBar && !out && (
+        <div className="fixed inset-x-0 top-[108px] z-40 hidden h-16 border-b bg-white px-6 shadow-lg lg:block">
+          <div className="mx-auto flex h-full max-w-[1320px] items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{p.name}</p>
+              <strong className="text-teal-900">{money(price)}</strong>
             </div>
             <button
               type="button"
               onClick={() => add(false, "sticky_bar")}
-              className="h-12 rounded-xl bg-teal-700 text-sm font-bold text-white"
+              className="min-h-11 rounded-xl bg-teal-700 px-8 font-bold text-white"
+              disabled={availableToAdd <= 0 || qty > availableToAdd}
             >
-              কার্টে যোগ
-            </button>
-            <button
-              type="button"
-              onClick={() => add(true, "sticky_bar")}
-              className="flex min-h-12 flex-col items-center justify-center rounded-xl bg-[#C2410C] px-1 text-sm font-bold leading-tight text-white"
-            >
-              এখনই কিনুন
-              <span className="text-xs">{money(price * qty)}</span>
+              কার্টে যোগ করুন
             </button>
           </div>
-        </>
+        </div>
       )}
     </div>
   );
