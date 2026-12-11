@@ -50,6 +50,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = p.seoDescription || summary(p);
   const canonical = `${SITE}/products/${p.slug}`;
   const image = getStorefrontImageUrl(p.imageUrl);
+  const absoluteImage = image
+    ? image.startsWith("http")
+      ? image
+      : `${SITE}${image.startsWith("/") ? "" : "/"}${image}`
+    : undefined;
   return {
     title,
     description,
@@ -60,13 +65,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url: canonical,
       type: "website",
       siteName: "Halalzi",
-      ...(image ? { images: [{ url: image }] } : {}),
+      ...(absoluteImage ? { images: [{ url: absoluteImage }] } : {}),
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      ...(image ? { images: [image] } : {}),
+      ...(absoluteImage ? { images: [absoluteImage] } : {}),
     },
   };
 }
