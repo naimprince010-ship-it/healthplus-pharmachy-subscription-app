@@ -251,7 +251,7 @@ function extractQueryTokens(query: string): { coreTokens: string[]; noiseTokens:
 }
 
 export function scoreSearchCandidate(
-  item: Pick<SearchableProduct, 'name' | 'slug' | 'brandName' | 'sizeLabel' | 'packSize' | 'popularityScore' | 'isFeatured'>,
+  item: Pick<SearchableProduct, 'name' | 'slug' | 'brandName' | 'sizeLabel' | 'popularityScore' | 'isFeatured'>,
   query: string,
   maxPopularity: number
 ): { score: number; combinedScore: number } {
@@ -277,7 +277,7 @@ export function scoreSearchCandidate(
 
   // Size match (handles "50 ml" vs "50ml", and penalizes mismatched sizes like 5ml vs 50ml)
   const { coreTokens, sizeTokens: querySizes } = extractQueryTokens(query)
-  const itemSizes = extractSizeTokens(`${item.name} ${item.sizeLabel || ''} ${item.packSize || ''}`)
+  const itemSizes = extractSizeTokens(`${item.name} ${item.sizeLabel || ''}`)
   let sizeBoost = 0
   if (querySizes.length > 0) {
     const hasExactSize = querySizes.some((qs) => itemSizes.includes(qs))
@@ -337,7 +337,7 @@ async function rankCandidates(query: string, limit: number, ftsTerms: string[], 
   const active = { isActive: true, deletedAt: null }
   const candidateFields = {
     id: true, name: true, type: true, popularityScore: true, isFeatured: true,
-    slug: true, brandName: true, sizeLabel: true, packSize: true,
+    slug: true, brandName: true, sizeLabel: true,
     ...(!groceriesEnabled && { category: { select: { slug: true } } }),
   } satisfies Prisma.ProductSelect
 
