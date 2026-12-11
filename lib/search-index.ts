@@ -190,6 +190,140 @@ const recentRankings = new Map<string, { rows: RankedId[]; expiresAt: number }>(
 const RANKING_TTL_MS = 30_000
 const MAX_RECENT_RANKINGS = 128
 
+const PACKAGING_NOISE_WORDS = new Set([
+  'tube',
+  'bottle',
+  'pack',
+  'jar',
+  'box',
+  'pouch',
+  'packet',
+  'container',
+  'tub',
+])
+
+const SIZE_UNIT_REGEX = /\b(\d+(?:\.\d+)?)\s*(ml|l|g|kg|mg|mcg|oz|fl\s*oz|pcs|pc|tabs|caps|tablets|capsules|sachets)\b/gi
+
+function normalizeSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\u2013\u2014\-_/]+/g, ' ')
+    .replace(/[^\p{L}\p{N}\s.]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function compactAlphaNum(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]/g, '')
+}
+
+function normalizeSizeUnits(text: string): string {
+  return text.replace(SIZE_UNIT_REGEX, (_, num: string, unit: string) => {
+    return `${num}${unit.replace(/\s+/g, '').toLowerCase()}`
+  })
+}
+
+function extractSizeTokens(text: string): string[] {
+  const matches: string[] = []
+  const normalized = normalizeSizeUnits(text.toLowerCase())
+  const re = /\b(\d+(?:\.\d+)?(?:ml|l|g|kg|mg|mcg|oz|floz|pcs|pc|tabs|caps|tablets|capsules|sachets))\b/gi
+  let m: RegExpExecArray | null
+  while ((m = re.exec(normalized)) !== null) {
+    matches.push(m[1].toLowerCase())
+  }
+  return Array.from(new Set(matches))
+}
+
+function extractQueryTokens(query: string): { coreTokens: string[]; noiseTokens: string[]; sizeTokens: string[] } {
+  const sizeNormalized = normalizeSizeUnits(normalizeSearchText(query))
+  const sizeTokens = extractSizeTokens(query)
+  const rawTokens = sizeNormalized.split(/\s+/).filter((t) => t.length >= 2 || sizeTokens.includes(t))
+  const coreTokens: string[] = []
+  const noiseTokens: string[] = []
+  for (const token of rawTokens) {
+    if (PACKAGING_NOISE_WORDS.has(token)) {
+      noiseTokens.push(token)
+    } else if (!coreTokens.includes(token)) {
+      coreTokens.push(token)
+    }
+  }
+  return { coreTokens, noiseTokens, sizeTokens }
+}
+
+export function scoreSearchCandidate(
+  item: Pick<SearchableProduct, 'name' | 'slug' | 'brandName' | 'sizeLabel' | 'packSize' | 'popularityScore' | 'isFeatured'>,
+  query: string,
+  maxPopularity: number
+): { score: number; combinedScore: number } {
+  const queryLower = query.trim().toLowerCase()
+  const normQuery = normalizeSearchText(query)
+  const compactQuery = compactAlphaNum(query)
+
+  const nameLower = item.name.toLowerCase()
+  const normName = normalizeSearchText(item.name)
+  const compactName = compactAlphaNum(item.name)
+  const compactBrand = compactAlphaNum(item.brandName || '')
+  const compactSlug = compactAlphaNum(item.slug)
+
+  const startsWithBoost = nameLower.startsWith(queryLower) ? 1.2 : 0
+  const phraseBoost = normQuery.length >= 3 && normName.includes(normQuery) ? 0.8 : 0
+  const compactPhraseBoost = compactQuery.length >= 4 && compactName.includes(compactQuery) ? 0.6 : 0
+
+  // Brand match (handles "AXIS-Y", "Axis Y", "axisy")
+  let brandBoost = 0
+  if (compactBrand.length >= 2 && compactQuery.includes(compactBrand)) {
+    brandBoost = 0.75
+  }
+
+  // Size match (handles "50 ml" vs "50ml", and penalizes mismatched sizes like 5ml vs 50ml)
+  const { coreTokens, sizeTokens: querySizes } = extractQueryTokens(query)
+  const itemSizes = extractSizeTokens(`${item.name} ${item.sizeLabel || ''} ${item.packSize || ''}`)
+  let sizeBoost = 0
+  if (querySizes.length > 0) {
+    const hasExactSize = querySizes.some((qs) => itemSizes.includes(qs))
+    if (hasExactSize) {
+      sizeBoost = 0.85
+    } else if (itemSizes.length > 0) {
+      sizeBoost = -0.5
+    }
+  }
+
+  // Core token coverage (brand + product type + size, ignoring packaging noise like "tube")
+  let coreScore = 0
+  let allCoreInTitleOrBrand = coreTokens.length > 0
+  if (coreTokens.length > 0) {
+    let matchedWeight = 0
+    for (const token of coreTokens) {
+      const compactToken = compactAlphaNum(token)
+      const inTitleOrBrand =
+        normName.includes(token) ||
+        (compactToken.length >= 2 &&
+          (compactName.includes(compactToken) ||
+            compactBrand.includes(compactToken) ||
+            compactSlug.includes(compactToken)))
+
+      if (inTitleOrBrand) {
+        matchedWeight += 1.0
+      } else {
+        allCoreInTitleOrBrand = false
+      }
+    }
+    const coverage = matchedWeight / coreTokens.length
+    coreScore = coverage * 1.4 + (allCoreInTitleOrBrand ? 0.5 : 0)
+  }
+
+  const normalizedPopularity = (item.popularityScore ?? 0) / Math.max(maxPopularity, 1)
+  const featuredBonus = item.isFeatured ? 0.05 : 0
+
+  const textScore = startsWithBoost + phraseBoost + compactPhraseBoost + brandBoost + sizeBoost + coreScore
+  const combinedScore = textScore + normalizedPopularity * 0.15 + featuredBonus
+
+  return {
+    score: textScore,
+    combinedScore,
+  }
+}
+
 async function rankCandidates(query: string, limit: number, ftsTerms: string[], containsTerms: string[]): Promise<RankedId[]> {
   const medicineEnabled = isMedicineShopEnabled()
   const groceriesEnabled = isGroceryShopEnabled()
@@ -203,15 +337,24 @@ async function rankCandidates(query: string, limit: number, ftsTerms: string[], 
   const active = { isActive: true, deletedAt: null }
   const candidateFields = {
     id: true, name: true, type: true, popularityScore: true, isFeatured: true,
+    slug: true, brandName: true, sizeLabel: true, packSize: true,
     ...(!groceriesEnabled && { category: { select: { slug: true } } }),
   } satisfies Prisma.ProductSelect
 
+  const { coreTokens } = extractQueryTokens(query)
+  const targetedFilters = coreTokens.map(term => ({ OR: buildIlikeOr([term]) }))
+
   // These searches are independent. Fetch only ranking fields until the winning IDs are known.
-  const [titleRows, textRows, substringRows] = await Promise.all([
+  const [titleRows, targetedRows, textRows, substringRows] = await Promise.all([
     phrase.length >= 3 ? timeSearch('title', prisma.product.findMany({
       where: { ...active, name: { contains: phrase, mode: 'insensitive' } },
       select: candidateFields,
       take: limit,
+    })) : [],
+    coreTokens.length >= 2 ? timeSearch('targeted', prisma.product.findMany({
+      where: { ...active, AND: targetedFilters },
+      select: candidateFields,
+      take: limit * 2,
     })) : [],
     ftsQuery ? timeSearch('fulltext', prisma.product.findMany({
       where: {
@@ -234,21 +377,16 @@ async function rankCandidates(query: string, limit: number, ftsTerms: string[], 
 
   // Preserve the original candidate order for ties, regardless of which query finished first.
   const candidates = new Map<string, (typeof titleRows)[number]>()
-  for (const p of [...titleRows, ...textRows, ...substringRows]) {
+  for (const p of [...titleRows, ...targetedRows, ...textRows, ...substringRows]) {
     if (!candidates.has(p.id)) candidates.set(p.id, p)
   }
   const rows = Array.from(candidates.values())
   const maxPopularity = Math.max(1, ...rows.map(p => p.popularityScore))
-  const queryLower = query.toLowerCase()
-  const phraseLower = phrase.toLowerCase()
   const winners = rows
     .filter(p => (medicineEnabled || p.type !== 'MEDICINE') &&
       (groceriesEnabled || p.category?.slug !== GROCERY_CATEGORY_SLUG))
     .map(p => {
-      const name = p.name.toLowerCase()
-      const score = name.startsWith(queryLower) ? 0.9 : 0.6
-      const phraseBoost = phrase.length >= 3 && name.includes(phraseLower) ? 0.35 : 0
-      const combinedScore = phraseBoost + score * 0.6 + p.popularityScore / maxPopularity * 0.3 + (p.isFeatured ? 0.1 : 0)
+      const { score, combinedScore } = scoreSearchCandidate(p, query, maxPopularity)
       return { id: p.id, score, combinedScore }
     })
     .sort((a, b) => b.combinedScore - a.combinedScore)
@@ -293,7 +431,7 @@ export async function searchProducts(
     )
   }
 
-  const cacheKey = `search:query:v3:${rawQuery.toLowerCase()}:${limit}`
+  const cacheKey = `search:query:v4:${rawQuery.toLowerCase()}:${limit}`
   const cachedResults = await timeSearch('cache_read', getCachedData<SearchResult[]>(cacheKey))
   if (cachedResults) return filterSearchResultsByRetailScope(cachedResults)
 
