@@ -163,11 +163,16 @@ export default async function ProductPage({ params }: Props) {
         }
       : undefined;
   const brandName = p.brandName || p.manufacturer?.name;
+  const absoluteImage = image
+    ? image.startsWith("http")
+      ? image
+      : `${SITE}${image.startsWith("/") ? "" : "/"}${image}`
+    : undefined;
   const productLd = {
     "@context": "https://schema.org",
     "@type": "Product",
     name: p.name,
-    ...(image ? { image: [image] } : {}),
+    ...(absoluteImage ? { image: [absoluteImage] } : {}),
     description: p.description || `${p.name} — Halalzi-তে দাম ও বিস্তারিত।`,
     ...(brandName ? { brand: { "@type": "Brand", name: brandName } } : {}),
     sku: p.supplierSku || p.id,
