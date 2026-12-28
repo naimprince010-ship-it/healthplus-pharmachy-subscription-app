@@ -4,7 +4,14 @@ import { Metadata } from 'next'
 import { MapPin, Truck, ShieldCheck, Clock } from 'lucide-react'
 import { MAIN_CONTAINER } from '@/lib/layout'
 import { serializeJsonLd } from '@/lib/serialize-json-ld'
-import { districts, getDistrictBySlug } from '@/lib/districts'
+import { getDistrictBySlug } from '@/lib/districts'
+import { getAllThanasWithDistrictSlug, getAllUnionsWithUpazilaSlug } from '@/lib/bd-locations'
+
+const dhakaAddressExamples = [
+  { name: 'বারিধারা (Baridhara)', details: 'পার্ক রোড, ইউএন রোড, এম্বাসি রোড, সোহরাওয়ার্দী অ্যাভিনিউ, কে ব্লকের ৮–১৪ নম্বর রোড ও জে ব্লকের ২০ নম্বর রোড।' },
+  { name: 'বসুন্ধরা আবাসিক এলাকা (Bashundhara R/A)', details: 'ঠিকানায় ব্লক ও রোড নম্বর দিন। নর্থ সাউথ ইউনিভার্সিটির আশপাশের ঠিকানার জন্য ব্লক বি একটি পরিচিত ল্যান্ডমার্ক।' },
+  { name: 'নিকেতন (Niketan)', details: 'ঠিকানায় নিকেতন, ব্লক, রোড ও বাড়ি নম্বর দিন। প্রবেশের জন্য নিকটতম গেট বা ল্যান্ডমার্কও লিখতে পারেন।' },
+]
 
 export const revalidate = 86400 // Revalidate once a day
 
@@ -29,8 +36,13 @@ export async function generateMetadata({ params }: DistrictPageProps): Promise<M
     return {}
   }
 
-  const title = `Top E-commerce & Online Shopping in ${district.name} | Halalzi`
-  const description = `Looking for the best online shopping experience in ${district.name}? Halalzi offers fast home delivery for authentic medicines, cosmetics, groceries, and baby care products in ${district.name}, Bangladesh.`
+  const isDhaka = district.slug === 'dhaka'
+  const title = isDhaka
+    ? 'পুরো ঢাকায় কসমেটিকস ও স্কিনকেয়ার ডেলিভারি | Halalzi'
+    : `Top E-commerce & Online Shopping in ${district.name} | Halalzi`
+  const description = isDhaka
+    ? 'ঢাকার সব এলাকায় Halalzi থেকে কসমেটিকস ও স্কিনকেয়ার অর্ডার করুন। গুলশান, বনানী, বারিধারা, বসুন্ধরা, নিকেতনসহ ঢাকার ডেলিভারি এলাকা ও ঠিকানা দেওয়ার নিয়ম দেখুন।'
+    : `Looking for the best online shopping experience in ${district.name}? Halalzi offers fast home delivery for authentic medicines, cosmetics, groceries, and baby care products in ${district.name}, Bangladesh.`
 
   return {
     title,
@@ -57,6 +69,18 @@ export default async function DistrictDeliveryPage({ params }: DistrictPageProps
   }
 
   // Generate structured data for local business/service area
+  const isDhaka = district.slug === 'dhaka'
+  const dhakaAreas = new Map<string, string>()
+  if (isDhaka) {
+    for (const thana of getAllThanasWithDistrictSlug()) {
+      if (thana.districtSlug === slug) dhakaAreas.set(`/delivery/dhaka/${thana.slug}`, thana.name)
+    }
+    for (const area of getAllUnionsWithUpazilaSlug()) {
+      if (area.districtSlug === slug) {
+        dhakaAreas.set(`/delivery/dhaka/${area.upazilaSlug}/${area.slug}`, `${area.name}, ${area.upazilaName}`)
+      }
+    }
+  }
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Service',
@@ -94,10 +118,12 @@ export default async function DistrictDeliveryPage({ params }: DistrictPageProps
               </div>
             </div>
             <h1 className="text-4xl md:text-6xl font-black tracking-tight mb-6 animate-fade-in-up animation-delay-200">
-              Fast Delivery in <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-200 to-cta-light">{district.name}</span>
+              {isDhaka ? 'পুরো ঢাকায় হোম ডেলিভারি' : <>Fast Delivery in <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-200 to-cta-light">{district.name}</span></>}
             </h1>
             <p className="text-lg md:text-xl text-primary-50 max-w-2xl mx-auto mb-10 animate-fade-in-up animation-delay-400 font-medium leading-relaxed opacity-90">
-              Your premium online shopping destination in {district.name}. Get authentic medicines, branded cosmetics, and daily essentials delivered right to your doorstep.
+              {isDhaka
+                ? 'ঢাকার সব এলাকায় স্কিনকেয়ার, মেকআপ ও কসমেটিকস অর্ডার করুন। চেকআউটে আপনার ঠিকানা অনুযায়ী ডেলিভারি চার্জ দেখুন।'
+                : `Your premium online shopping destination in ${district.name}. Get authentic medicines, branded cosmetics, and daily essentials delivered right to your doorstep.`}
             </p>
             <div className="flex justify-center gap-4 flex-wrap animate-fade-in-up animation-delay-600">
               <Link
@@ -118,6 +144,25 @@ export default async function DistrictDeliveryPage({ params }: DistrictPageProps
 
         <div className={MAIN_CONTAINER}>
           <div className="py-16">
+            {isDhaka && (
+              <section aria-labelledby="dhaka-delivery-areas" className="mb-16 rounded-2xl border border-gray-100 bg-white p-6 sm:p-8">
+                <h2 id="dhaka-delivery-areas" className="mb-3 text-2xl font-bold">ঢাকার ডেলিভারি এলাকা</h2>
+                <p className="mb-6">ঢাকার যেকোনো রোড বা গলিতে অর্ডার দিতে চেকআউটে এলাকা, রোড, বাড়ি ও ফ্ল্যাট নম্বর লিখুন। প্রযোজ্য হলে ব্লক, সেক্টর ও নিকটতম ল্যান্ডমার্ক যোগ করুন।</p>
+                <dl className="mb-8 grid gap-5 md:grid-cols-3">
+                  {dhakaAddressExamples.map(({ name, details }) => (
+                    <div key={name}>
+                      <dt className="mb-1 font-bold">{name}</dt>
+                      <dd>{details}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {[...dhakaAreas].map(([href, name]) => (
+                    <li key={href}><Link href={href} className="text-primary underline underline-offset-4">{name}</Link></li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {/* Features Section */}
             <div className="grid gap-6 md:grid-cols-3 mb-20">
               <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 text-center transition-transform hover:-translate-y-1 duration-300">
