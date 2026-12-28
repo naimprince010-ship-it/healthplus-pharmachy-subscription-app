@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { Zap, ChevronRight } from 'lucide-react'
 import { ProductCard } from '@/components/ProductCard'
-import { CategoryIcon } from '@/components/icons/CategoryIcons'
+import { CategoryIcon } from '@/components/icons/CategoryPhotos'
 export interface MobileShopProduct {
   id: string
   type: 'MEDICINE' | 'GENERAL'
