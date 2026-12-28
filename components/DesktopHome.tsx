@@ -2,12 +2,12 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { Banknote, Check, Copy, MessageCircle, ShieldCheck, Wallet } from 'lucide-react'
 import { HeroBannerSlider, type HeroBanner } from '@/components/HeroBannerSlider'
 import { SectionSlider } from '@/components/SectionSlider'
 import { trackWhatsAppClick } from '@/lib/trackEvent'
 import { BestSellerHomeSection, FlashSaleHomeSection, GroceryHomeSection, PopularBrandsSection, SkinTypeHomeSection, type CuratedHomeData } from '@/components/HomeCuratedSections'
-import { CategoryIconByKey } from '@/components/icons/CategoryIcons'
 
 export interface HomeOffer { code: string; percentage: number }
 interface HomeSection {
@@ -56,10 +56,15 @@ function OfferHero({ offer }: { offer: HomeOffer | null }) {
         <span className="text-sm font-medium text-purchase-hover">ক্যাশ অন ডেলিভারি · অরিজিনাল পণ্য</span>
       </div>
       </div>
-      <div className="relative flex h-[260px] flex-[1_1_220px] items-center justify-center" aria-hidden>
-        <span className="absolute h-60 w-60 rounded-full bg-[#F9D3DD]" />
-        <span className="relative -mr-8 mt-10 rotate-[-7deg]"><CategoryIconByKey iconKey="makeup" size={120} /></span>
-        <span className="relative -ml-5 -mt-8 rotate-[6deg]"><CategoryIconByKey iconKey="fragrance" size={140} /></span>
+      <div className="flex min-w-0 flex-[1_1_220px] items-center justify-center">
+        <Image
+          src="/halalzi-beauty-hero.webp"
+          alt=""
+          width={640}
+          height={640}
+          sizes="(max-width: 1200px) 260px, 320px"
+          className="aspect-square w-full max-w-[320px] rounded-3xl object-cover"
+        />
       </div>
     </div>
   )
