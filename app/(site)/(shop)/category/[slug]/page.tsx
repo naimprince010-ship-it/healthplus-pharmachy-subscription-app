@@ -18,7 +18,7 @@ export const revalidate = 60 // Revalidate page every 60 seconds (ISR)
 
 interface CategoryPageProps {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ sort?: string; brand?: string; stock?: string }>
+  searchParams: Promise<{ sort?: string; brand?: string; stock?: string; format?: string }>
 }
 
 export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
@@ -129,6 +129,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const categoryIds = [category.id, ...descendantIds]
   const guide = getSkinCareCategoryGuide(slug)
   const assignedCategory = { categoryId: { in: categoryIds } }
+  const selectedFormat = guide?.formats?.find(format => format.value === resolvedSearchParams.format)
   const productScope: Prisma.ProductWhereInput = {
     isActive: true,
     deletedAt: null,
@@ -238,6 +239,11 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     const products = await prisma.product.findMany({
       where: {
         ...productScope,
+        ...(selectedFormat && {
+          AND: [{
+            OR: selectedFormat.terms.map(term => ({ name: { contains: term, mode: 'insensitive' as const } })),
+          }],
+        }),
         ...(selectedBrand ? { brandName: { in: selectedBrand.names, mode: 'insensitive' } } : {}),
         ...(inStockOnly ? { stockQuantity: { gt: 0 } } : {}),
       },
@@ -435,6 +441,15 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             {guide && (
               <form action={`/category/${slug}`} className="mt-5 flex flex-wrap items-end gap-3">
                 {sort && <input type="hidden" name="sort" value={sort} />}
+                {guide.formats && (
+                  <label className="grid gap-1 text-sm font-medium text-gray-800">
+                    পণ্যের ধরন
+                    <select name="format" defaultValue={selectedFormat?.value ?? ''} className="min-h-11 rounded-lg border border-gray-300 bg-white px-3">
+                      <option value="">সব ধরনের পণ্য</option>
+                      {guide.formats.map(format => <option key={format.value} value={format.value}>{format.label}</option>)}
+                    </select>
+                  </label>
+                )}
                 {brandOptions.size > 0 && (
                   <label className="grid gap-1 text-sm font-medium text-gray-800">
                     ব্র্যান্ড
@@ -451,7 +466,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
                 <button type="submit" className="min-h-11 rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white">
                   ফিল্টার করুন
                 </button>
-                {(selectedBrand || inStockOnly) && (
+                {(selectedBrand || inStockOnly || selectedFormat) && (
                   <Link href={`/category/${slug}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-800 underline">
                     ফিল্টার সরান
                   </Link>

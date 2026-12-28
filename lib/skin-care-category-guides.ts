@@ -1,5 +1,6 @@
 type CategoryGuide = {
   catalogTerms: string[]
+  formats?: { value: string; label: string; terms: string[] }[]
   heading: string
   title: string
   description: string
@@ -10,6 +11,23 @@ type CategoryGuide = {
 }
 
 const categoryGuides: Record<string, CategoryGuide> = {
+  'body-care': {
+    catalogTerms: [],
+    formats: [
+      { value: 'lotion', label: 'বডি লোশন', terms: ['body lotion', 'serum in lotion', 'serum-in-lotion'] },
+      { value: 'cream', label: 'বডি ক্রিম ও বাটার', terms: ['body cream', 'body butter'] },
+    ],
+    heading: 'বডি কেয়ার',
+    title: 'বডি লোশন, ক্রিম ও বডি কেয়ার পণ্যের দাম | Halalzi',
+    description: 'বডি লোশন, বডি ক্রিম ও বাটার খুঁজুন। ব্র্যান্ড, প্যাক সাইজ, দাম ও স্টক মিলিয়ে Halalzi-তে বডি কেয়ার পণ্য বেছে নিন।',
+    guideHeading: 'বডি লোশন ও ক্রিম কেনার আগে যা দেখবেন',
+    points: [
+      { title: 'পছন্দের ফরম্যাট বাছুন', text: 'বডি লোশন অথবা বডি ক্রিম ও বাটার ফিল্টার দিয়ে তালিকা ছোট করুন। লেবেলে পণ্যের ধরন ও ভ্যারিয়েন্ট মিলিয়ে নিন।' },
+      { title: 'প্যাক সাইজের সঙ্গে দাম মিলান', text: 'একই ব্র্যান্ডের ছোট ও বড় প্যাকের দাম তুলনা করার সময় পরিমাণ দেখুন। দাম অনুযায়ী সাজালে বাজেটের মধ্যে পণ্য খোঁজা সহজ হয়।' },
+      { title: 'স্টক ও লেবেল দেখুন', text: 'এখনই অর্ডারের জন্য শুধু স্টকে আছে বাছুন। পণ্যের পেজে সুগন্ধ, সাইজ বা উপাদানের তথ্য থাকলে অর্ডারের আগে মিলিয়ে নিন।' },
+    ],
+    related: { href: '/category/moisturizer', label: 'ময়েশ্চারাইজার দেখুন' },
+  },
   serum: {
     catalogTerms: ['face serum', 'facial serum', 'glow serum', 'vitamin c serum', 'niacinamide serum', 'hyaluronic acid serum'],
     heading: 'ফেস সিরামের দাম',
