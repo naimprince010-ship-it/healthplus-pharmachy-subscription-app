@@ -78,6 +78,16 @@ function mapToSearchableProduct(p: Prisma.ProductGetPayload<{ select: typeof pro
   }
 }
 
+export async function findSearchProductById(id: string): Promise<SearchResult[]> {
+  const product = await prisma.product.findFirst({
+    where: { id, isActive: true, deletedAt: null },
+    select: productFields,
+  })
+  return product
+    ? filterSearchResultsByRetailScope([{ item: mapToSearchableProduct(product), score: 1, combinedScore: 1 }])
+    : []
+}
+
 // Replaces getSearchIndex() for the no-query fallback
 export async function getTopProducts(limit: number = 40): Promise<{ products: SearchableProduct[] }> {
   try {

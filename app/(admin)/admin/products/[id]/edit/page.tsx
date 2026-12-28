@@ -40,6 +40,7 @@ interface Product {
   seoTitle: string | null
   seoDescription: string | null
   seoKeywords: string | null
+  searchAliases?: string[]
   canonicalUrl: string | null
   isFeatured: boolean
   isActive: boolean
@@ -79,6 +80,7 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
+  const [searchAliasesEdited, setSearchAliasesEdited] = useState(false)
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState('')
   const [aiLanguage, setAiLanguage] = useState<'en' | 'bn'>('en')
@@ -107,6 +109,7 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
     seoTitle: '',
     seoDescription: '',
     seoKeywords: '',
+    searchAliases: '',
     canonicalUrl: '',
     isFeatured: false,
     isActive: true,
@@ -248,6 +251,7 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
           seoTitle: product.seoTitle || '',
           seoDescription: product.seoDescription || '',
           seoKeywords: product.seoKeywords || '',
+          searchAliases: product.searchAliases?.join('\n') || '',
           canonicalUrl: product.canonicalUrl || '',
           isFeatured: product.isFeatured,
           isActive: product.isActive,
@@ -415,6 +419,9 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
         seoTitle: formData.seoTitle || undefined,
         seoDescription: formData.seoDescription || undefined,
         seoKeywords: formData.seoKeywords || undefined,
+        searchAliases: searchAliasesEdited
+          ? formData.searchAliases.split(/\r?\n/).map(alias => alias.trim()).filter(Boolean)
+          : undefined,
         isFeatured: formData.isFeatured,
         isActive: formData.isActive,
         excludeFromMembershipDiscount: formData.excludeFromMembershipDiscount,
@@ -439,7 +446,7 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
       if (res.ok) {
         router.push('/admin/products')
       } else {
-        setError(data.error || 'Failed to update product')
+        setError(data.details?.searchAliases?.[0] || data.error || 'Failed to update product')
       }
     } catch (error) {
       setError('Failed to update product')
@@ -910,6 +917,26 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
                 onChange={(e) => setFormData({ ...formData, seoKeywords: e.target.value })}
                 className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
+            </div>
+
+            <div>
+              <label htmlFor="product-search-aliases" className="block text-sm font-medium text-gray-700">
+                বিকল্প সার্চ নাম
+              </label>
+              <textarea
+                id="product-search-aliases"
+                aria-describedby="product-search-aliases-help"
+                rows={4}
+                value={formData.searchAliases}
+                onChange={(e) => {
+                  setSearchAliasesEdited(true)
+                  setFormData({ ...formData, searchAliases: e.target.value })
+                }}
+                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+              <p id="product-search-aliases-help" className="mt-1 text-xs text-gray-500">
+                প্রতি লাইনে একটি নাম লিখুন। সর্বোচ্চ ২০টি নাম। একই পণ্যের অন্য সাইজ বা শেড থাকলে নামের সঙ্গে সাইজ বা শেড দিন।
+              </p>
             </div>
 
             <div>
