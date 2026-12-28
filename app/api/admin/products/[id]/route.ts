@@ -3,6 +3,8 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import { invalidateSearchIndex } from '@/lib/search-index'
+import { normalizeProductAlias } from '@/lib/search/product-aliases'
+import { loadProductAliases, ProductAliasConflict, saveProductAliases } from '@/lib/search/product-alias-settings'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -27,6 +29,10 @@ const updateProductSchema = z.object({
   seoTitle: z.string().optional(),
   seoDescription: z.string().optional(),
   seoKeywords: z.string().optional(),
+  searchAliases: z.array(z.string().trim().min(2).max(160).refine(alias =>
+    (normalizeProductAlias(alias).match(/\p{L}/gu)?.length ?? 0) >= 2,
+    'বিকল্প সার্চ নামে অন্তত দুটি অক্ষর দিন।',
+  )).max(20, 'সর্বোচ্চ ২০টি বিকল্প সার্চ নাম দেওয়া যাবে।').optional(),
   canonicalUrl: z.string().url().optional(),
   isFeatured: z.boolean().optional(),
   isActive: z.boolean().optional(),
@@ -83,7 +89,8 @@ export async function GET(
       return NextResponse.json({ error: 'Product not found' }, { status: 404 })
     }
 
-    return NextResponse.json({ product })
+    const searchAliases = await loadProductAliases(product.id, product.slug)
+    return NextResponse.json({ product: { ...product, searchAliases } })
   } catch (error) {
     console.error('Fetch product error:', error)
     return NextResponse.json(
@@ -121,7 +128,7 @@ export async function PATCH(
       )
     }
 
-    const data = validationResult.data
+    const { searchAliases, ...data } = validationResult.data
 
     const existingProduct = await prisma.product.findUnique({
       where: { id },
@@ -213,24 +220,25 @@ export async function PATCH(
       }
     }
 
-    const product = await prisma.product.update({
-      where: { id },
-      data: updateData,
-      include: {
-        category: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-          },
+    const product = await prisma.$transaction(async tx => {
+      const updated = await tx.product.update({
+        where: { id },
+        data: updateData,
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
         },
-      },
+      })
+      if (searchAliases !== undefined) await saveProductAliases(tx, updated.id, updated.slug, searchAliases)
+      return updated
     })
 
     invalidateSearchIndex()
 
     return NextResponse.json({ success: true, product })
   } catch (error) {
+    if (error instanceof ProductAliasConflict) {
+      return NextResponse.json({ error: error.message }, { status: 409 })
+    }
     console.error('Update product error:', error)
     return NextResponse.json(
       { error: 'Failed to update product' },

@@ -3,13 +3,12 @@ import { getSearchProvider } from '@/lib/search/providers'
 import { resolveMediaUrlAbsolute } from '@/lib/media-url'
 
 import { withSearchTiming } from '@/lib/search/timing'
+import { findProductAliasSku, productAliasesKey, searchAliasKey } from '@/lib/search/product-aliases'
+import { prisma } from '@/lib/prisma'
+import { findSearchProductById } from '@/lib/search-index'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-const supplierNameToSku = new Map([
-  ['vaseline healthy bright daily brightening serum in lotion 725ml', '8901030913013'],
-])
 
 export function GET(request: NextRequest) {
   return withSearchTiming(() => search(request))
@@ -59,12 +58,25 @@ async function search(request: NextRequest) {
       })
     }
 
-    const normalizedQuery = q.toLowerCase().replace(/\s+/g, ' ').replace(/\b725 ml\b/g, '725ml')
-    const sku = supplierNameToSku.get(normalizedQuery)
-    const skuResults = sku ? await searchProvider.searchProducts(sku, limit) : []
-    const exactSkuResults = skuResults.filter(({ item }) => item.slug.endsWith('-' + sku))
-    const results = exactSkuResults.length > 0
-      ? exactSkuResults
+    const alias = q.length <= 160 ? await prisma.setting.findUnique({
+      where: { key: searchAliasKey(q) },
+      select: { value: true },
+    }) : null
+    let aliasResults = typeof alias?.value === 'string' ? await findSearchProductById(alias.value) : []
+    const sku = aliasResults.length ? undefined : findProductAliasSku(q)
+    if (sku) {
+      const skuResults = await searchProvider.searchProducts(sku, Math.max(limit, 10))
+      for (const result of skuResults.filter(({ item }) => item.slug.endsWith('-' + sku))) {
+        const override = await prisma.setting.findUnique({
+          where: { key: productAliasesKey(result.item.id) },
+          select: { id: true },
+        })
+        if (!override) aliasResults.push(result)
+        if (aliasResults.length >= limit) break
+      }
+    }
+    const results = aliasResults.length > 0
+      ? aliasResults
       : await searchProvider.searchProducts(q, limit)
 
     if (mode === 'suggestions') {
