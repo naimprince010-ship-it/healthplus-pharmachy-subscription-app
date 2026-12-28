@@ -5,11 +5,24 @@ type CategoryGuide = {
   description: string
   guideHeading: string
   points: { title: string; text: string }[]
-  source: string
+  source?: string
   related: { href: string; label: string }
 }
 
 const categoryGuides: Record<string, CategoryGuide> = {
+  serum: {
+    catalogTerms: ['face serum', 'facial serum', 'glow serum', 'vitamin c serum', 'niacinamide serum', 'hyaluronic acid serum'],
+    heading: 'ফেস সিরামের দাম',
+    title: 'ফেস সিরামের দাম বাংলাদেশে | Halalzi',
+    description: 'বাংলাদেশে ফেস সিরামের দাম, প্যাক সাইজ ও স্টক দেখুন। ভিটামিন C, নিয়াসিনামাইড ও হায়ালুরোনিক অ্যাসিড সিরাম ব্র্যান্ড অনুযায়ী তুলনা করুন।',
+    guideHeading: 'সিরামের দাম ও প্যাক সাইজ কীভাবে তুলনা করবেন',
+    points: [
+      { title: 'একই সাইজের দাম মিলিয়ে নিন', text: '১৫, ৩০ ও ৫০ মি.লি. প্যাকের দাম সরাসরি তুলনা করলে ভুল হতে পারে। একই সাইজের দাম দেখুন, অথবা প্যাকের দামকে মি.লি. দিয়ে ভাগ করে তুলনা করুন।' },
+      { title: 'উপাদানের নাম ও ঘনত্ব দেখুন', text: 'ভিটামিন C, নিয়াসিনামাইড বা হায়ালুরোনিক অ্যাসিড খুঁজলে প্যাকের নাম ও উপাদান তালিকা মিলিয়ে নিন। ঘনত্ব লেবেলে লেখা থাকলে সেটিও তুলনা করুন।' },
+      { title: 'ফেস সিরামের ভ্যারিয়েন্ট যাচাই করুন', text: 'পণ্যের পেজে সাইজ, উপাদান ও ছবি দেখুন। একই ব্র্যান্ডে কাছাকাছি নামে একাধিক সিরাম থাকতে পারে।' },
+    ],
+    related: { href: '/category/moisturizer', label: 'ময়েশ্চারাইজার দেখুন' },
+  },
   sunscreen: {
     catalogTerms: ['sunscreen', 'sun screen', 'sunblock', 'sun block'],
     heading: 'সানস্ক্রিন',
