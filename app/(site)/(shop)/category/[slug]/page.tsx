@@ -8,6 +8,7 @@ import type { Metadata } from 'next'
 import { GROCERY_CATEGORY_SLUG, isGroceryShopEnabled, isMedicineShopEnabled } from '@/lib/site-features'
 import { serializeJsonLd } from '@/lib/serialize-json-ld'
 import { resolveMediaUrlAbsolute } from '@/lib/media-url'
+import { getSkinCareCategoryGuide } from '@/lib/skin-care-category-guides'
 
 import { CategorySortBar } from '@/components/CategorySortBar'
 
@@ -15,7 +16,7 @@ export const revalidate = 60 // Revalidate page every 60 seconds (ISR)
 
 interface CategoryPageProps {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ sort?: string }>
+  searchParams: Promise<{ sort?: string; brand?: string; stock?: string }>
 }
 
 export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
@@ -36,8 +37,9 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
     }
   }
 
-  const title = `${category.name} এর দাম এবং অফার - অনলাইনে কিনুন সেরা দামে | Halalzi`
-  const description = category.description || `অরিজিনাল ${category.name} পণ্য অনলাইনে কিনুন সেরা দামে। বিকাশ ডিসকাউন্ট অফার, ফ্রি ডেলিভারি প্রোডাক্ট এবং দ্রুততম ডেলিভারি। Halalzi - আপনার বিশ্বস্ত অনলাইন শপ।`
+  const guide = getSkinCareCategoryGuide(slug)
+  const title = guide?.title || `${category.name} এর দাম এবং অফার - অনলাইনে কিনুন সেরা দামে | Halalzi`
+  const description = guide?.description || category.description || `অরিজিনাল ${category.name} পণ্য অনলাইনে কিনুন সেরা দামে। বিকাশ ডিসকাউন্ট অফার, ফ্রি ডেলিভারি প্রোডাক্ট এবং দ্রুততম ডেলিভারি। Halalzi - আপনার বিশ্বস্ত অনলাইন শপ।`
   const resolvedOgUrl = category.imageUrl ? getStorefrontImageUrl(category.imageUrl) : null
   const ogImage: string =
     resolvedOgUrl ?? 'https://halalzi.com/images/default-product.png'
@@ -45,7 +47,9 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
   return {
     title,
     description,
-    keywords: `${category.name}, অরিজিনাল ${category.name} এর দাম, ${category.name} এর অফার, সেরা ${category.name}, ${category.name} অনলাইন, ${category.name} কিনুন, ${category.name} দাম, বিকাশ ডিসকাউন্ট অফার, Halalzi`,
+    ...(!guide && {
+      keywords: `${category.name}, অরিজিনাল ${category.name} এর দাম, ${category.name} এর অফার, সেরা ${category.name}, ${category.name} অনলাইন, ${category.name} কিনুন, ${category.name} দাম, বিকাশ ডিসকাউন্ট অফার, Halalzi`,
+    }),
     openGraph: {
       title,
       description,
@@ -121,6 +125,30 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
 
   // Build array of category IDs: parent + all descendants (children, grandchildren, etc.)
   const categoryIds = [category.id, ...descendantIds]
+  const guide = getSkinCareCategoryGuide(slug)
+  const productScope = {
+    categoryId: { in: categoryIds },
+    isActive: true,
+    deletedAt: null,
+  }
+  const brands = guide ? await prisma.product.groupBy({
+    by: ['brandName'],
+    where: { ...productScope, brandName: { not: null } },
+    orderBy: { brandName: 'asc' },
+  }) : []
+  const brandOptions = new Map<string, { label: string; names: string[] }>()
+  for (const { brandName } of brands) {
+    const label = brandName?.trim()
+    if (!brandName || !label) continue
+    const key = label.toLowerCase()
+    const existing = brandOptions.get(key)
+    if (existing) existing.names.push(brandName)
+    else brandOptions.set(key, { label, names: [brandName] })
+  }
+  const selectedBrand = typeof resolvedSearchParams.brand === 'string'
+    ? brandOptions.get(resolvedSearchParams.brand.toLowerCase())
+    : undefined
+  const inStockOnly = Boolean(guide && resolvedSearchParams.stock === '1')
 
   let items: Array<{
     id: string
@@ -199,9 +227,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   } else {
     const products = await prisma.product.findMany({
       where: {
-        categoryId: { in: categoryIds },
-        isActive: true,
-        deletedAt: null,
+        ...productScope,
+        ...(selectedBrand ? { brandName: { in: selectedBrand.names, mode: 'insensitive' } } : {}),
+        ...(inStockOnly ? { stockQuantity: { gt: 0 } } : {}),
       },
       select: {
         id: true,
@@ -265,12 +293,15 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     name: category.name,
-    description: category.description || `${category.name} পণ্য`,
-    numberOfItems: items.length,
+    description: guide?.description || category.description || `${category.name} পণ্য`,
+    numberOfItems: guide ? Math.min(items.length, 10) : items.length,
     itemListElement: items.slice(0, 10).map((item, index) => ({
       '@type': 'ListItem',
       position: index + 1,
-      item: {
+      ...(guide ? {
+        name: item.name,
+        url: `https://halalzi.com/products/${item.slug}`,
+      } : { item: {
         '@type': 'Product',
         name: item.name,
         url: `https://halalzi.com/${category.isMedicineCategory ? 'medicines' : 'products'}/${item.slug}`,
@@ -285,7 +316,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             ? 'https://schema.org/InStock'
             : 'https://schema.org/OutOfStock',
         },
-      },
+      } }),
     })),
   }
 
@@ -334,10 +365,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(itemListJsonLd) }}
       />
-      <script
+      {!guide && <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqJsonLd) }}
-      />
+      />}
       <div className="bg-white py-8">
         <div className="w-full px-4 sm:px-6 lg:px-8">
           {/* Category Header */}
@@ -368,8 +399,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
                 </div>
               )}
               <div>
-                <h1 className="text-xl sm:text-3xl font-bold text-gray-900">{category.name} এর দাম এবং অফার</h1>
-                {category.description ? (
+                <h1 className="text-xl sm:text-3xl font-bold text-gray-900">{guide?.heading ?? `${category.name} এর দাম এবং অফার`}</h1>
+                {guide ? (
+                  <p className="mt-1 text-gray-600">{guide.description}</p>
+                ) : category.description ? (
                   <p className="mt-1 text-gray-600">{category.description}</p>
                 ) : (
                   <p className="mt-1 text-gray-600">অরিজিনাল {category.name} পণ্য অনলাইনে কিনুন সেরা দামে। বিকাশ ডিসকাউন্ট অফার, ফ্রি ডেলিভারি প্রোডাক্ট এবং দ্রুততম ডেলিভারি।</p>
@@ -377,16 +410,48 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
               </div>
             </div>
 
+            {guide && (
+              <form action={`/category/${slug}`} className="mt-5 flex flex-wrap items-end gap-3">
+                {sort && <input type="hidden" name="sort" value={sort} />}
+                {brandOptions.size > 0 && (
+                  <label className="grid gap-1 text-sm font-medium text-gray-800">
+                    ব্র্যান্ড
+                    <select name="brand" defaultValue={selectedBrand?.label ?? ''} className="min-h-11 rounded-lg border border-gray-300 bg-white px-3">
+                      <option value="">সব ব্র্যান্ড</option>
+                      {[...brandOptions.values()].map(({ label }) => <option key={label} value={label}>{label}</option>)}
+                    </select>
+                  </label>
+                )}
+                <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-gray-800">
+                  <input type="checkbox" name="stock" value="1" defaultChecked={inStockOnly} />
+                  শুধু স্টকে আছে
+                </label>
+                <button type="submit" className="min-h-11 rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white">
+                  ফিল্টার করুন
+                </button>
+                {(selectedBrand || inStockOnly) && (
+                  <Link href={`/category/${slug}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-800 underline">
+                    ফিল্টার সরান
+                  </Link>
+                )}
+              </form>
+            )}
+            {slug === 'face-care' && (
+              <nav aria-label="স্কিনকেয়ার ক্যাটাগরি" className="mt-5 flex flex-wrap gap-4 text-sm font-semibold text-teal-800">
+                <Link href="/category/sunscreen" className="underline underline-offset-4">সানস্ক্রিন</Link>
+                <Link href="/category/moisturizer" className="underline underline-offset-4">ময়েশ্চারাইজার</Link>
+              </nav>
+            )}
             <CategorySortBar 
               totalItems={items.length} 
-              label={category.isMedicineCategory ? 'medicines found' : 'products found'} 
+              label={guide ? 'টি পণ্য দেখানো হচ্ছে' : category.isMedicineCategory ? 'medicines found' : 'products found'}
             />
           </div>
 
           {/* Products Grid */}
           {items.length === 0 ? (
             <div className="py-12 text-center">
-              <p className="text-gray-500">No {category.isMedicineCategory ? 'medicines' : 'products'} found in this category</p>
+              <p className="text-gray-500">{guide ? 'এই ফিল্টারে কোনো পণ্য পাওয়া যায়নি।' : `No ${category.isMedicineCategory ? 'medicines' : 'products'} found in this category`}</p>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-6 lg:grid-cols-4 xl:grid-cols-5">
@@ -434,6 +499,23 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
                 )
               })}
             </div>
+          )}
+          {guide && (
+            <section aria-labelledby="category-buying-guide" className="mt-8 rounded-2xl border border-teal-100 bg-teal-50/50 p-5 sm:p-7">
+              <h2 id="category-buying-guide" className="text-xl font-bold text-slate-950">{guide.guideHeading}</h2>
+              <dl className="mt-4 grid gap-5 md:grid-cols-3">
+                {guide.points.map(({ title, text }) => (
+                  <div key={title}>
+                    <dt className="font-semibold text-slate-950">{title}</dt>
+                    <dd className="mt-2 text-sm leading-relaxed text-slate-700">{text}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-5 flex flex-wrap gap-4 text-sm font-semibold text-teal-800">
+                <Link href={guide.related.href} className="underline underline-offset-4">{guide.related.label}</Link>
+                <a href={guide.source} className="underline underline-offset-4">American Academy of Dermatology-এর নির্দেশনা</a>
+              </div>
+            </section>
           )}
         </div>
       </div>
