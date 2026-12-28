@@ -42,6 +42,19 @@ export function eveningAllowed(day: string, startedOn: string, override = '') {
   return Date.parse(day) - Date.parse(startedOn) < 14 * DAY
 }
 
+export function facebookHourlySlot(now: Date) {
+  const local = new Date(now.getTime() + 6 * 60 * 60_000).toISOString()
+  const day = local.slice(0, 10)
+  const hour = local.slice(11, 13)
+  // Keep the original keys for the existing slots and their order attribution.
+  const suffix = hour === '09' ? 'am' : hour === '20' ? 'pm' : hour
+  return { day, hour, key: day + ':' + suffix }
+}
+
+export function isWinterFacebookProduct({ name }: { name: string }) {
+  return /\b(?:winter|cold cream|body (?:lotion|butter|cream)|serum in lotion|petroleum jelly|lip (?:balm|care|therapy)|hand cream|moisturi[sz](?:er|ing cream|ing lotion)|dry skin)\b/i.test(name)
+}
+
 export function chooseFacebookProduct<T extends Candidate>(
   catalog: T[],
   history: Receipt[],

@@ -16,8 +16,8 @@ import {
 } from './facebook-history'
 import {
   chooseFacebookProduct,
-  eveningAllowed,
-  facebookSlot,
+  facebookHourlySlot,
+  isWinterFacebookProduct,
   type FacebookMarketingMode,
   type Receipt,
 } from './facebook-rotation'
@@ -227,10 +227,11 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
   const page = creds?.pageId ?? 'preview'
   const site = getSiteBaseUrl()
   const now = new Date()
-  const slot = facebookSlot(now)
+  const slot = facebookHourlySlot(now)
   const scheduledPattern = patternForSlot(slot.key)
   const key = receiptPrefix(page) + 'slot:' + slot.key
   const storiesEnabled = process.env.FACEBOOK_PRODUCT_STORIES !== 'false'
+    && (slot.hour === '09' || slot.hour === '20')
   async function storyForFeed(receipt: Receipt) {
     if (!creds || !storiesEnabled || !receipt.story) return 'skipped'
     return publishProductStory(creds, key, receipt, async () => {
@@ -251,9 +252,6 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
   if (!dryRun && creds) {
     const sync = await syncFacebookHistory(creds, site, now)
     if (!sync.complete) return skip('Importing earlier Facebook posts')
-    if (slot.evening && !scheduledPattern && !eveningAllowed(slot.day, sync.startedOn, process.env.FACEBOOK_EVENING_POSTS_UNTIL)) {
-      return skip('Evening trial completed')
-    }
   }
 
   const claim = await prisma.$transaction(
@@ -271,14 +269,15 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
         const { key: occupiedKey, ...receipt } = occupied
         return { skip: 'Slot already claimed or published', resume: occupiedKey === key ? receipt : undefined } as const
       }
-      const baseFields = { id: true, categoryId: true, createdAt: true } as const
       const anchor = history.find(r => r.status === 'published' && r.captionTrial && r.slot === slot.day + ':am')
       const qualifies = (p: Pick<Product, 'name' | 'categoryId'> & Parameters<typeof getEffectivePrices>[0]) =>
-        !!buyerNeed(p.name) && (!slot.evening || (!!anchor?.captionTrial && p.categoryId === anchor.categoryId &&
+        !!buyerNeed(p.name) && (slot.hour !== '20' || (!!anchor?.captionTrial && p.categoryId === anchor.categoryId &&
           comparablePrice(getEffectivePrices(p).price, anchor.captionTrial.price)))
-      const choice = scheduledPattern
-        ? chooseFacebookProduct(await tx.product.findMany({ where: eligible, select: { ...baseFields, ...priceFields, name: true } }), history, now, mode, qualifies)
-        : chooseFacebookProduct(await tx.product.findMany({ where: eligible, select: baseFields }), history, now, mode)
+      const catalog = await tx.product.findMany({
+        where: eligible,
+        select: { id: true, categoryId: true, createdAt: true, name: true, ...priceFields },
+      })
+      const choice = chooseFacebookProduct(catalog, history, now, mode, scheduledPattern ? qualifies : isWinterFacebookProduct)
       if (!choice) return { skip: 'No eligible product remaining outside the repeat interval' } as const
       const product = await tx.product.findFirst({ where: { ...eligible, id: choice.id }, select: productFields })
       if (!product) return { skip: 'Product is no longer available' } as const

@@ -2,12 +2,29 @@ import { describe, expect, it } from 'vitest'
 import {
   chooseFacebookProduct,
   eveningAllowed,
+  facebookHourlySlot,
   facebookProductSlug,
   facebookSlot,
+  isWinterFacebookProduct,
   type Receipt,
 } from '@/lib/facebook-rotation'
 
 const now = new Date('2026-12-09T03:00:00Z')
+
+it('uses a distinct hourly slot across Bangladesh midnight and retains the legacy morning key', () => {
+  expect(facebookHourlySlot(new Date('2026-12-28T17:59:00Z')).key).toBe('2026-12-28:23')
+  expect(facebookHourlySlot(new Date('2026-12-28T18:00:00Z')).key).toBe('2026-12-29:00')
+  expect(facebookHourlySlot(now).key).toBe('2026-12-09:am')
+})
+
+it('prefers eligible winter products and falls back to the remaining catalog', () => {
+  const products = [
+    { id: 'makeup', categoryId: 'makeup', createdAt: new Date('2025-01-01'), name: 'Matte Lipstick' },
+    { id: 'lotion', categoryId: 'body', createdAt: new Date('2025-01-02'), name: 'Nivea Body Lotion' },
+  ]
+  expect(chooseFacebookProduct(products, [], now, 'rotation', isWinterFacebookProduct)?.id).toBe('lotion')
+  expect(chooseFacebookProduct(products.slice(0, 1), [], now, 'rotation', isWinterFacebookProduct)?.id).toBe('makeup')
+})
 const catalog = [
   { id: 'lip', categoryId: 'makeup', createdAt: new Date('2025-01-01') },
   { id: 'powder', categoryId: 'makeup', createdAt: new Date('2025-01-02') },

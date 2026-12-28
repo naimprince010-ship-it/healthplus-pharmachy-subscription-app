@@ -47,6 +47,9 @@ describe('Facebook commerce', () => {
     expect(readFacebookPost()).toBeUndefined()
     expect(validPostSlot('2025-02-31:am')).toBe(false)
     expect(validPostSlot('2999-01-01:am')).toBe(false)
+    const midnightInDhaka = Date.parse('2025-01-01T18:00:00Z')
+    expect(validPostSlot('2025-01-02:00', midnightInDhaka)).toBe(true)
+    expect(validPostSlot('2025-01-02:01', midnightInDhaka)).toBe(false)
   })
 
   it('tracks the current product when the authorized pixel becomes ready and deduplicates purchases', () => {
