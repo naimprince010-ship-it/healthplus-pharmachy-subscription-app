@@ -8,6 +8,7 @@ import { getStorefrontImageUrl } from "@/lib/image-url";
 import { resolveCategoryIconKey } from "@/lib/category-icon-key";
 import { serializeJsonLd } from "@/lib/serialize-json-ld";
 import { getEffectivePrices } from "@/lib/pricing";
+import { getPilotProductSeo } from "@/lib/pilot-product-seo";
 import { getBasicSettings } from "@/lib/settings-server";
 import { ProductImagePanel } from "@/components/product-detail/ProductImagePanel";
 import { ProductPurchasePanel } from "@/components/product-detail/ProductPurchasePanel";
@@ -46,8 +47,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await getCachedProductBySlug(slug).catch(() => null);
   if (!p || !p.isActive || p.deletedAt)
     return { robots: { index: false, follow: false } };
-  const title = p.seoTitle || `${p.name} — দাম ও বিস্তারিত | Halalzi`;
-  const description = p.seoDescription || summary(p);
+  const pilot = getPilotProductSeo(p.slug, p.supplierSku);
+  const title = p.seoTitle?.trim() ||
+    (pilot ? `${p.name} | Halalzi` : `${p.name} — দাম ও বিস্তারিত | Halalzi`);
+  const description = p.seoDescription?.trim() ||
+    (pilot ? `${pilot.description} Halalzi-তে দাম ও স্টক দেখুন।` : summary(p));
   const canonical = `${SITE}/products/${p.slug}`;
   const image = getStorefrontImageUrl(p.imageUrl);
   const absoluteImage = image
@@ -168,6 +172,9 @@ export default async function ProductPage({ params }: Props) {
         }
       : undefined;
   const brandName = p.brandName || p.manufacturer?.name;
+  const pilot = getPilotProductSeo(p.slug, p.supplierSku);
+  const productDescription = p.description?.trim() || pilot?.description;
+  const verifiedGtin = variants.length === 0 ? pilot?.gtin13 : undefined;
   const absoluteImage = image
     ? image.startsWith("http")
       ? image
@@ -178,9 +185,10 @@ export default async function ProductPage({ params }: Props) {
     "@type": "Product",
     name: p.name,
     ...(absoluteImage ? { image: [absoluteImage] } : {}),
-    description: p.description || `${p.name} — Halalzi-তে দাম ও বিস্তারিত।`,
+    description: productDescription || `${p.name} — Halalzi-তে দাম ও বিস্তারিত।`,
     ...(brandName ? { brand: { "@type": "Brand", name: brandName } } : {}),
     sku: p.supplierSku || p.id,
+    ...(verifiedGtin ? { gtin13: verifiedGtin } : {}),
     offers: {
       "@type": "Offer",
       price: prices.price,
@@ -212,7 +220,8 @@ export default async function ProductPage({ params }: Props) {
   const info = [
     ["ব্র্যান্ড", p.brandName],
     ["ক্যাটাগরি", p.category.name],
-    ["সাইজ", p.sizeLabel],
+    ["সাইজ", p.sizeLabel?.trim() || pilot?.size],
+    ["বারকোড", verifiedGtin],
     ["ভেরিয়েন্ট", p.variantLabel],
     ["প্রস্তুতকারক", p.manufacturer?.name],
   ].filter((r): r is [string, string] => Boolean(r[1]));
@@ -368,21 +377,34 @@ export default async function ProductPage({ params }: Props) {
                 items={related}
               />
             )}
-            {(p.description ||
+            {(productDescription ||
               features.length ||
               p.ingredients ||
               info.length > 0) && (
               <section className="rounded-2xl bg-white p-5 sm:p-7">
                 <h2 className="text-2xl font-bold">পণ্যের বিস্তারিত</h2>
                 <div className="mt-4 divide-y">
-                  {p.description && (
+                  {productDescription && (
                     <details open className="py-4">
                       <summary className="min-h-11 cursor-pointer font-bold">
                         বিবরণ
                       </summary>
                       <p className="whitespace-pre-line text-slate-700">
-                        {p.description}
+                        {productDescription}
                       </p>
+                    </details>
+                  )}
+                  {pilot?.verifiedDetails && (
+                    <details className="py-4">
+                      <summary className="min-h-11 cursor-pointer font-bold">
+                        ব্র্যান্ডের তথ্য
+                      </summary>
+                      <p className="text-slate-700">{pilot.verifiedDetails}</p>
+                      {pilot.source && (
+                        <a href={pilot.source} className="mt-2 inline-block text-teal-700 underline">
+                          ব্র্যান্ডের পণ্যের তথ্য দেখুন
+                        </a>
+                      )}
                     </details>
                   )}
                   {features.length > 0 && (
@@ -408,7 +430,7 @@ export default async function ProductPage({ params }: Props) {
                     </details>
                   )}
                   {info.length > 0 &&
-                    (p.description || features.length || p.ingredients ? (
+                    (productDescription || features.length || p.ingredients ? (
                       <details className="py-4">
                         <summary className="min-h-11 cursor-pointer font-bold">
                           পণ্যের তথ্য
