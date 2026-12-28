@@ -447,7 +447,7 @@ export function MedEasyHeader({
             </div>
 
             {/* Mobile Search Bar - inline in header */}
-            <div className="flex-1 md:hidden mx-2">
+            <div className="min-w-0 flex-1 md:hidden mx-2">
               <form onSubmit={handleSearch} className="relative w-full">
                 <input
                   type="text"
@@ -455,7 +455,7 @@ export function MedEasyHeader({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onClick={() => setMobileSearchOpen(true)}
                   placeholder="কসমেটিক্স, গ্রোসারি বা ব্র্যান্ড খুঁজুন"
-                  className="h-12 w-full rounded-full border-0 bg-white/90 px-4 pr-10 text-sm text-gray-900 placeholder:text-purchase-muted focus:outline-none focus:ring-2 focus:ring-white/50"
+                  className="h-12 w-full rounded-full border-0 bg-white/90 px-4 pr-10 text-base text-gray-900 placeholder:text-purchase-muted focus:outline-none focus:ring-2 focus:ring-white/50"
                   readOnly
                 />
                 <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-purchase-muted" />
@@ -589,18 +589,18 @@ export function MedEasyHeader({
                 setShowSuggestions(false);
               }}
               aria-label="Close search"
-              className="flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 shrink-0"
             >
               <X className="h-6 w-6" />
             </button>
-            <form onSubmit={handleSearch} className="flex-1">
+            <form onSubmit={handleSearch} className="min-w-0 flex-1">
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={searchPlaceholder}
-                className="w-full border-0 bg-transparent py-2 text-gray-900 placeholder:text-purchase-muted focus:outline-none"
+                className="w-full border-0 bg-transparent py-2 text-base text-gray-900 placeholder:text-purchase-muted focus:outline-none"
                 autoFocus
               />
             </form>
@@ -608,7 +608,7 @@ export function MedEasyHeader({
               type="submit"
               onClick={handleSearch}
               aria-label="Submit search"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-purchase text-white"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-purchase text-white shrink-0"
             >
               <Search className="h-4 w-4" />
             </button>
