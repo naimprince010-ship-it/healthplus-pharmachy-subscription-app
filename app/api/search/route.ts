@@ -7,6 +7,10 @@ import { withSearchTiming } from '@/lib/search/timing'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+const supplierNameToSku = new Map([
+  ['vaseline healthy bright daily brightening serum in lotion 725ml', '8901030913013'],
+])
+
 export function GET(request: NextRequest) {
   return withSearchTiming(() => search(request))
 }
@@ -55,7 +59,13 @@ async function search(request: NextRequest) {
       })
     }
 
-    const results = await searchProvider.searchProducts(q, limit)
+    const normalizedQuery = q.toLowerCase().replace(/\s+/g, ' ').replace(/\b725 ml\b/g, '725ml')
+    const sku = supplierNameToSku.get(normalizedQuery)
+    const skuResults = sku ? await searchProvider.searchProducts(sku, limit) : []
+    const exactSkuResults = skuResults.filter(({ item }) => item.slug.endsWith('-' + sku))
+    const results = exactSkuResults.length > 0
+      ? exactSkuResults
+      : await searchProvider.searchProducts(q, limit)
 
     if (mode === 'suggestions') {
       const items = results.slice(0, Math.min(limit, 10)).map((r) => formatSuggestion(r.item, request.url))
