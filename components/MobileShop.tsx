@@ -68,12 +68,12 @@ export function MobileShop({ categoryGrid, flashSaleProducts, categorySections }
               <Link
                 key={category.id}
                 href={categoryHref(category)}
-                className="group flex flex-col items-center gap-2 rounded-xl bg-white p-3 text-center shadow-sm ring-1 ring-gray-100 transition-all duration-300 hover:shadow-md hover:ring-primary/20 active:scale-[0.98]"
+                className="group flex flex-col items-center gap-2 overflow-hidden rounded-xl bg-white p-2 text-center shadow-sm ring-1 ring-gray-100 transition-all duration-300 hover:shadow-md hover:ring-primary/20 active:scale-[0.98]"
               >
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-slate-50 ring-1 ring-slate-100 transition-transform duration-300 group-hover:scale-105">
-                  <CategoryIcon slug={category.slug} name={category.name} size={32} />
+                <div className="aspect-[4/3] w-full overflow-hidden rounded-lg bg-slate-50 [&>img]:h-full [&>img]:w-full [&>img]:rounded-none [&>img]:transition-transform group-hover:[&>img]:scale-105">
+                  <CategoryIcon slug={category.slug} name={category.name} size={176} />
                 </div>
-                <span className="line-clamp-2 min-h-8 text-xs font-medium leading-tight text-gray-800">
+                <span className="line-clamp-2 min-h-8 px-1 text-xs font-semibold leading-tight text-gray-800 sm:text-sm">
                   {category.name}
                 </span>
               </Link>
