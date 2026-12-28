@@ -91,4 +91,19 @@ describe('skin care category pages', () => {
       }),
     }))
   })
+
+  it('combines Body Care format, brand and stock filters within the assigned category', async () => {
+    const page = await CategoryPage(props('body-care', { format: 'cream', brand: 'dot & key', stock: '1' }))
+    const html = renderToStaticMarkup(page)
+    expect(html).toContain('name="format"')
+    expect(html).toContain('বডি ক্রিম ও বাটার')
+    expect(productFindMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        OR: [{ categoryId: { in: ['category-id'] } }],
+        AND: [{ OR: expect.arrayContaining([{ name: { contains: 'body cream', mode: 'insensitive' } }]) }],
+        brandName: { in: ['Dot & Key ', 'DOT & KEY'], mode: 'insensitive' },
+        stockQuantity: { gt: 0 },
+      }),
+    }))
+  })
 })
