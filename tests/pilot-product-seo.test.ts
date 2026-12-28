@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { getPilotProductSeo } from '@/lib/pilot-product-seo'
+import { catalogBatchSeo } from '@/lib/product-seo-catalog-batches'
 
 describe('product SEO pilot', () => {
   it('covers the twenty storefront pilot SKUs and checks the published GTINs', () => {
@@ -29,5 +30,16 @@ describe('product SEO pilot', () => {
     expect(getPilotProductSeo('ponds-8909106027886', null)?.size).toBe('50 ml')
     expect(getPilotProductSeo('ponds-8909106027893', null)?.size).toBe('100 ml')
     expect(getPilotProductSeo('mars-8904386106641', null)?.description).toContain('০৭ Majestic Mambo')
+  })
+
+  it('resolves all sixty category candidates without treating their SKUs as GTINs', () => {
+    expect(Object.keys(catalogBatchSeo)).toHaveLength(60)
+    for (const [sku, entry] of Object.entries(catalogBatchSeo)) {
+      expect(getPilotProductSeo('product-' + sku, sku)).toEqual(entry)
+      expect(entry.description).toMatch(/[\u0980-\u09FF]/)
+      expect(entry).not.toHaveProperty('gtin13')
+    }
+    expect(getPilotProductSeo('neutrogena-086800287926', '086800287926')?.description).toContain('SPF45')
+    expect(getPilotProductSeo('minimalist-8906128100184', '8906128100184')?.description).toContain('0.3%')
   })
 })
