@@ -10,6 +10,7 @@ import { GROCERY_CATEGORY_SLUG, isGroceryShopEnabled, isMedicineShopEnabled } fr
 import { serializeJsonLd } from '@/lib/serialize-json-ld'
 import { resolveMediaUrlAbsolute } from '@/lib/media-url'
 import { getSkinCareCategoryGuide } from '@/lib/skin-care-category-guides'
+import { getEffectivePrices } from '@/lib/pricing'
 
 import { CategorySortBar } from '@/components/CategorySortBar'
 
@@ -278,6 +279,11 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const maxDiscount = items.length > 0
     ? Math.max(...items.map(i => i.discountPercentage || 0))
     : 0
+  const serumPrices = slug === 'serum' ? items
+    .filter(item => item.stockQuantity > 0)
+    .map(item => getEffectivePrices(item).price)
+    .filter(price => Number.isFinite(price) && price > 0) : []
+  const serumStartingPrice = serumPrices.length ? Math.min(...serumPrices) : null
 
   const breadcrumbJsonLd = {
     '@context': 'https://schema.org',
@@ -416,6 +422,13 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
                 ) : (
                   <p className="mt-1 text-gray-600">অরিজিনাল {category.name} পণ্য অনলাইনে কিনুন সেরা দামে। বিকাশ ডিসকাউন্ট অফার, ফ্রি ডেলিভারি প্রোডাক্ট এবং দ্রুততম ডেলিভারি।</p>
                 )}
+                {serumStartingPrice !== null && (
+                  <p className="mt-2 text-sm font-semibold text-teal-800">
+                    এই তালিকায় স্টকে থাকা সিরামের দাম শুরু {new Intl.NumberFormat('bn-BD', {
+                      style: 'currency', currency: 'BDT', maximumFractionDigits: 2,
+                    }).format(serumStartingPrice)} থেকে।
+                  </p>
+                )}
               </div>
             </div>
 
@@ -447,6 +460,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             )}
             {slug === 'face-care' && (
               <nav aria-label="স্কিনকেয়ার ক্যাটাগরি" className="mt-5 flex flex-wrap gap-4 text-sm font-semibold text-teal-800">
+                <Link href="/category/serum" className="underline underline-offset-4">ফেস সিরাম</Link>
                 <Link href="/category/sunscreen" className="underline underline-offset-4">সানস্ক্রিন</Link>
                 <Link href="/category/moisturizer" className="underline underline-offset-4">ময়েশ্চারাইজার</Link>
               </nav>
@@ -522,7 +536,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
               </dl>
               <div className="mt-5 flex flex-wrap gap-4 text-sm font-semibold text-teal-800">
                 <Link href={guide.related.href} className="underline underline-offset-4">{guide.related.label}</Link>
-                <a href={guide.source} className="underline underline-offset-4">American Academy of Dermatology-এর নির্দেশনা</a>
+                {guide.source && (
+                  <a href={guide.source} className="underline underline-offset-4">American Academy of Dermatology-এর নির্দেশনা</a>
+                )}
               </div>
             </section>
           )}

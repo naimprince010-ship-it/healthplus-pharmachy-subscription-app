@@ -71,4 +71,24 @@ describe('skin care category pages', () => {
       }),
     }))
   })
+
+  it('shows a price-led serum guide with the lowest in-stock price on the page', async () => {
+    productFindMany.mockResolvedValueOnce([
+      { id: 'serum-a', slug: 'face-serum-a', name: 'Face Serum A', sellingPrice: 900, stockQuantity: 3 },
+      { id: 'serum-b', slug: 'face-serum-b', name: 'Face Serum B', sellingPrice: 500, stockQuantity: 0 },
+    ])
+    const metadata = await generateMetadata(props('serum'))
+    expect(metadata.title).toContain('ফেস সিরামের দাম বাংলাদেশে')
+    expect(metadata.alternates?.canonical).toBe('https://halalzi.com/category/serum')
+    const html = renderToStaticMarkup(await CategoryPage(props('serum')))
+    expect(html).toContain('স্টকে থাকা সিরামের দাম শুরু')
+    expect(html).toContain('৯০০')
+    expect(html).not.toContain('৫০০')
+    expect(html).toContain('/products/face-serum-a')
+    expect(productFindMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        OR: expect.arrayContaining([{ name: { contains: 'face serum', mode: 'insensitive' } }]),
+      }),
+    }))
+  })
 })
