@@ -56,8 +56,19 @@ describe('skin care category pages', () => {
       where: expect.objectContaining({
         brandName: { in: ['Dot & Key ', 'DOT & KEY'], mode: 'insensitive' },
         stockQuantity: { gt: 0 },
+        type: 'GENERAL',
+        category: { isActive: true, isMedicineCategory: false },
+        OR: expect.arrayContaining([
+          { categoryId: { in: ['category-id'] } },
+          { name: { contains: 'sunscreen', mode: 'insensitive' } },
+        ]),
       }),
       orderBy: [{ sellingPrice: 'asc' }],
+    }))
+    expect(groupBy).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        OR: expect.arrayContaining([{ name: { contains: 'sunscreen', mode: 'insensitive' } }]),
+      }),
     }))
   })
 })
