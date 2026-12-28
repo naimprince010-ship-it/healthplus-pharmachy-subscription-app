@@ -2,10 +2,14 @@ const storageKey = 'halalzi:facebook-product-post'
 export const facebookOrderPrefix = 'facebook-attributed-order:'
 
 export function validPostSlot(value: string | null, now = Date.now()): value is string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}:(am|pm)$/.test(value)) return false
+  if (!value || !/^\d{4}-\d{2}-\d{2}:(am|pm|[01]\d|2[0-3])$/.test(value)) return false
   const date = value.slice(0, 10)
   const start = Date.parse(date + (value.endsWith(':am') ? 'T03:00:00Z' : 'T14:00:00Z'))
-  return Number.isFinite(start) && new Date(start).toISOString().startsWith(date) && start <= now
+  const suffix = value.slice(11)
+  const hourStart = /^\d{2}$/.test(suffix)
+    ? Date.parse(date + 'T' + suffix + ':00:00+06:00')
+    : start
+  return Number.isFinite(start) && new Date(start).toISOString().startsWith(date) && hourStart <= now
 }
 
 // Attribute only a tagged organic product link, in this tab, with analytics consent.
