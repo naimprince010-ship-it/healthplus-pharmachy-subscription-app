@@ -23,4 +23,11 @@ describe('product SEO pilot', () => {
     expect(getPilotProductSeo('vaseline-8901030913013', '8901030912955')).toBeUndefined()
     expect(getPilotProductSeo('vaseline-8901030913013', '8901030913013')?.gtin13).toBeUndefined()
   })
+
+  it('keeps the sizes of the new Pond’s listings distinct and records the exact MARS shade', () => {
+    expect(getPilotProductSeo('ponds-8909106027879', null)?.size).toBe('25 ml')
+    expect(getPilotProductSeo('ponds-8909106027886', null)?.size).toBe('50 ml')
+    expect(getPilotProductSeo('ponds-8909106027893', null)?.size).toBe('100 ml')
+    expect(getPilotProductSeo('mars-8904386106641', null)?.description).toContain('০৭ Majestic Mambo')
+  })
 })

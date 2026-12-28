@@ -1,5 +1,5 @@
 type PilotProduct = {
-  size: string
+  size?: string
   description: string
   verifiedDetails?: string
   source?: string
@@ -41,6 +41,26 @@ const pilotProducts: Record<string, PilotProduct> = {
   '8851932353885': { size: '300 ml', description: 'Sunsilk Smooth & Manageable শ্যাম্পুর ৩০০ মি.লি. প্যাক। এটি Smooth & Manageable ভ্যারিয়েন্ট।' },
   '8851932355162': { size: '300 ml', description: 'Sunsilk Hair Fall Solution শ্যাম্পুর ৩০০ মি.লি. প্যাক। এটি Hair Fall Solution নামে তালিকাভুক্ত ভ্যারিয়েন্ট।' },
   '8851932355131': { size: '300 ml', description: 'Sunsilk Black Shine শ্যাম্পুর ৩০০ মি.লি. প্যাক। এটি Sunsilk-এর Black Shine ভ্যারিয়েন্ট।' },
+  '8909106093744': { size: '400 ml', description: 'Vaseline Cocoa Glow No-sticky Lotion-এর ৪০০ মি.লি. প্যাক। ভ্যাসলিনের বডি লোশনের মধ্যে কোকো গ্লো ভ্যারিয়েন্ট খুঁজলে এই প্যাকটি দেখুন।' },
+  '8901247579965': { size: '115 ml', description: 'Streax Shine With Walnut Oil Hair Serum-এর ১১৫ মি.লি. প্যাক। এটি ওয়ালনাট অয়েল হেয়ার সিরামের ভ্যারিয়েন্ট।' },
+  '8906042180699': { size: '15 g', description: 'Ubik Lipzlite Lip Lightening Cream-এর ১৫ গ্রাম প্যাক। এটি ঠোঁটের জন্য তৈরি লিপ ক্রিম।' },
+  '8909106093553': { size: '400 ml', description: 'Vaseline Deep Moisture Non-sticky Lotion-এর ৪০০ মি.লি. প্যাক। এই পণ্যটি ভ্যাসলিনের ডিপ ময়েশ্চার বডি লোশন ভ্যারিয়েন্ট।' },
+  '6903071025054': { size: '30 ml', description: 'BOB Flawless Smooth Illuminating Long Wear Moist Foundation-এর পরিমাণ ৩০ মি.লি.। অর্ডারের আগে প্যাকের ছবিতে ভ্যারিয়েন্টের নাম মিলিয়ে নিন।' },
+  '4005808890590': { size: '100 ml', description: 'Nivea Refreshingly Soft Moisturizing Cream-এর ১০০ মি.লি. প্যাক। নিভিয়ার Soft ময়েশ্চারাইজিং ক্রিমের এই সাইজটি দেখে অর্ডার করুন।' },
+  '8909106027893': { size: '100 ml', description: 'Pond’s Hydra Miracle with Cera Hyamino Light Moisturiser-এর ১০০ মি.লি. প্যাক। একই ময়েশ্চারাইজারের ছোট প্যাকও আছে, তাই অর্ডারের আগে সাইজ মিলিয়ে নিন।' },
+  '8944000592511': { size: '200 ml', description: 'Lilac Daily Soft Moisturizing Body Lotion-এর ২০০ মি.লি. প্যাক। এটি লাইলাকের Daily Soft বডি লোশন।' },
+  '8904506600028': { size: '118 ml', description: 'Cetaphil Gentle Skin Cleanser-এর ১১৮ মি.লি. প্যাক। Cetaphil-এর ক্লেনজারগুলোর মধ্যে এটি Gentle Skin Cleanser ভ্যারিয়েন্ট।' },
+  '8909106027879': { size: '25 ml', description: 'Pond’s Hydra Miracle with Cera Hyamino Light Moisturiser-এর ২৫ মি.লি. প্যাক। এটি এই ভ্যারিয়েন্টের ছোট সাইজ।' },
+  '8859362516603': { size: '85 g', description: 'YC Acne Whitening Lemon Extract Face Wash-এর ৮৫ গ্রাম প্যাক। এটি YC-এর Lemon Extract ফেসওয়াশ ভ্যারিয়েন্ট।' },
+  '8994993014231': { size: '40 ml', description: 'Garnier Men Turbo Bright Spotless Serum-এর ৪০ মি.লি. প্যাক। এই পণ্যের লেবেলে SPF50+ উল্লেখ আছে।' },
+  '8992304078873': { size: '410 ml', description: 'L’Oréal Paris Elseve Color Protect শ্যাম্পুর ৪১০ মি.লি. প্যাক। রং করা চুলের জন্য ব্র্যান্ডের Color Protect ভ্যারিয়েন্ট।' },
+  '8943456789261': { size: '120 ml', description: 'Guerniss Raw Hair Serum-এর ১২০ মি.লি. প্যাক। এটি Guerniss-এর Raw হেয়ার সিরাম ভ্যারিয়েন্ট।' },
+  '8904386106641': { description: 'MARS Creamy Matte Lipstick-এর ০৭ Majestic Mambo শেড। এই পেজের দাম, ছবি ও স্টক ওই নির্দিষ্ট শেডের জন্য।' },
+  '4902430733830': { size: '50 g', description: 'Olay Luminous Light Perfecting Night Cream-এর ৫০ গ্রাম প্যাক। এটি Olay Luminous সিরিজের নাইট ক্রিম।' },
+  '8901030989827': { size: '50 g', description: 'Pond’s Bright Beauty Anti-Dullness Face Wash-এর ৫০ গ্রাম প্যাক। এটি Bright Beauty লাইনের ফেসওয়াশ।' },
+  '4902430412988': { size: '380 ml', description: 'Pantene Pro-Vitamin Hair Fall Shampoo-এর ৩৮০ মি.লি. প্যাক। এটি Pantene-এর Hair Fall শ্যাম্পু ভ্যারিয়েন্ট।' },
+  '8909106027886': { size: '50 ml', description: 'Pond’s Hydra Miracle with Cera Hyamino Light Moisturiser-এর ৫০ মি.লি. প্যাক। একই ভ্যারিয়েন্টের ২৫ ও ১০০ মি.লি. সাইজের সঙ্গে মিলিয়ে নিন।' },
+  '3499320017251': { size: '100 g', description: 'Cetaphil Baby Soothing Moisturising Cream-এর ১০০ গ্রাম প্যাক। এটি Cetaphil Baby লাইনের ময়েশ্চারাইজিং ক্রিম।' },
 }
 
 export function getPilotProductSeo(slug: string, supplierSku: string | null) {
