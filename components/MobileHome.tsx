@@ -7,7 +7,7 @@ import { HeroBannerSlider, type HeroBanner } from '@/components/HeroBannerSlider
 import { ProductCard, type ProductCardProps } from '@/components/ProductCard'
 import { useCart } from '@/contexts/CartContext'
 import type { HomeOffer } from '@/components/DesktopHome'
-import { CategoryIconByKey } from '@/components/icons/CategoryIcons'
+import { CategoryIconByKey } from '@/components/icons/CategoryPhotos'
 import type { CategoryIconKey } from '@/lib/category-icon-key'
 import { BestSellerHomeSection, FlashSaleHomeSection, GroceryHomeSection, PopularBrandsSection, SectionHeader, SkinTypeHomeSection, type CuratedHomeData } from '@/components/HomeCuratedSections'
 
