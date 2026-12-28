@@ -59,6 +59,7 @@ function OfferHero({ offer }: { offer: HomeOffer | null }) {
       <div className="flex min-w-0 flex-[1_1_220px] items-center justify-center">
         <Image
           src="/halalzi-beauty-hero.webp"
+          unoptimized
           alt=""
           width={640}
           height={640}
