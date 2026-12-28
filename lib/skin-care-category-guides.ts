@@ -1,4 +1,5 @@
 type CategoryGuide = {
+  catalogTerms: string[]
   heading: string
   title: string
   description: string
@@ -10,6 +11,7 @@ type CategoryGuide = {
 
 const categoryGuides: Record<string, CategoryGuide> = {
   sunscreen: {
+    catalogTerms: ['sunscreen', 'sun screen', 'sunblock', 'sun block'],
     heading: 'সানস্ক্রিন',
     title: 'সানস্ক্রিনের দাম ও কেনার গাইড | Halalzi',
     description: 'সানস্ক্রিনের SPF, ফরম্যাট ও প্যাক সাইজ তুলনা করুন। জেল, ক্রিম, লোশন ও স্টিক সানস্ক্রিনের দাম ও স্টক দেখুন Halalzi-তে।',
@@ -23,6 +25,7 @@ const categoryGuides: Record<string, CategoryGuide> = {
     related: { href: '/category/moisturizer', label: 'ময়েশ্চারাইজার দেখুন' },
   },
   moisturizer: {
+    catalogTerms: ['moisturizer', 'moisturiser', 'moisturizing cream', 'moisturising cream', 'moisturizing lotion', 'moisturising lotion', 'body lotion'],
     heading: 'ময়েশ্চারাইজার',
     title: 'ময়েশ্চারাইজারের দাম ও কেনার গাইড | Halalzi',
     description: 'মুখ ও শরীরের ময়েশ্চারাইজার বেছে নিন। জেল, লোশন ও ক্রিমের ফরম্যাট, প্যাক সাইজ, দাম ও স্টক তুলনা করুন Halalzi-তে।',

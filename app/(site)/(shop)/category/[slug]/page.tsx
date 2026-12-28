@@ -5,6 +5,7 @@ import { ProductCard } from '@/components/ProductCard'
 import { categoryPlaceholderLetter } from '@/lib/category-placeholder'
 import { getStorefrontImageUrl } from '@/lib/image-url'
 import type { Metadata } from 'next'
+import type { Prisma } from '@prisma/client'
 import { GROCERY_CATEGORY_SLUG, isGroceryShopEnabled, isMedicineShopEnabled } from '@/lib/site-features'
 import { serializeJsonLd } from '@/lib/serialize-json-ld'
 import { resolveMediaUrlAbsolute } from '@/lib/media-url'
@@ -126,10 +127,18 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   // Build array of category IDs: parent + all descendants (children, grandchildren, etc.)
   const categoryIds = [category.id, ...descendantIds]
   const guide = getSkinCareCategoryGuide(slug)
-  const productScope = {
-    categoryId: { in: categoryIds },
+  const assignedCategory = { categoryId: { in: categoryIds } }
+  const productScope: Prisma.ProductWhereInput = {
     isActive: true,
     deletedAt: null,
+    ...(guide ? {
+      type: 'GENERAL',
+      category: { isActive: true, isMedicineCategory: false },
+      OR: [
+        assignedCategory,
+        ...guide.catalogTerms.map(term => ({ name: { contains: term, mode: 'insensitive' as const } })),
+      ],
+    } : assignedCategory),
   }
   const brands = guide ? await prisma.product.groupBy({
     by: ['brandName'],
