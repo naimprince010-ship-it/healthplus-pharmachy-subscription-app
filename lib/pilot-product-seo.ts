@@ -1,3 +1,5 @@
+import { catalogBatchSeo } from './product-seo-catalog-batches'
+
 type PilotProduct = {
   size?: string
   description: string
@@ -63,8 +65,8 @@ const pilotProducts: Record<string, PilotProduct> = {
   '3499320017251': { size: '100 g', description: 'Cetaphil Baby Soothing Moisturising Cream-এর ১০০ গ্রাম প্যাক। এটি Cetaphil Baby লাইনের ময়েশ্চারাইজিং ক্রিম।' },
 }
 
-export function getPilotProductSeo(slug: string, supplierSku: string | null) {
-  const sku = slug.match(/-([0-9]{13})$/)?.[1]
+export function getPilotProductSeo(slug: string, supplierSku: string | null): PilotProduct | undefined {
+  const sku = slug.match(/-([0-9]{8,14})$/)?.[1]
   if (!sku || (supplierSku?.trim() && supplierSku.trim() !== sku)) return undefined
-  return pilotProducts[sku]
+  return pilotProducts[sku] ?? catalogBatchSeo[sku]
 }
