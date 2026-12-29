@@ -1,6 +1,14 @@
 import type { Prisma } from '@prisma/client'
+import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
-import { defaultProductAliases, findProductAliasSku, productAliasesKey, searchAliasKey } from './product-aliases'
+import { defaultProductAliases, findProductAliasSku, normalizeProductAlias, productAliasesKey, searchAliasKey } from './product-aliases'
+
+export const productAliasSchema = z.string().trim().min(2).max(160).refine(alias =>
+  (normalizeProductAlias(alias).match(/\p{L}/gu)?.length ?? 0) >= 2,
+  'বিকল্প সার্চ নামে অন্তত দুটি অক্ষর দিন।',
+)
+export const aliasLimit = 20
+export const productAliasesSchema = z.array(productAliasSchema).max(aliasLimit, 'সর্বোচ্চ ২০টি বিকল্প সার্চ নাম দেওয়া যাবে।')
 
 export class ProductAliasConflict extends Error {
   constructor() {
@@ -8,8 +16,8 @@ export class ProductAliasConflict extends Error {
   }
 }
 
-export async function loadProductAliases(id: string, slug: string) {
-  const saved = await prisma.setting.findUnique({
+export async function loadProductAliases(id: string, slug: string, db: Prisma.TransactionClient = prisma) {
+  const saved = await db.setting.findUnique({
     where: { key: productAliasesKey(id) },
     select: { value: true },
   })

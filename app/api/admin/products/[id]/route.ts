@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
+import type { Prisma } from '@prisma/client'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import { invalidateSearchIndex } from '@/lib/search-index'
-import { normalizeProductAlias } from '@/lib/search/product-aliases'
-import { loadProductAliases, ProductAliasConflict, saveProductAliases } from '@/lib/search/product-alias-settings'
+import { loadProductAliases, ProductAliasConflict, productAliasesSchema, saveProductAliases } from '@/lib/search/product-alias-settings'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -29,10 +29,7 @@ const updateProductSchema = z.object({
   seoTitle: z.string().optional(),
   seoDescription: z.string().optional(),
   seoKeywords: z.string().optional(),
-  searchAliases: z.array(z.string().trim().min(2).max(160).refine(alias =>
-    (normalizeProductAlias(alias).match(/\p{L}/gu)?.length ?? 0) >= 2,
-    'বিকল্প সার্চ নামে অন্তত দুটি অক্ষর দিন।',
-  )).max(20, 'সর্বোচ্চ ২০টি বিকল্প সার্চ নাম দেওয়া যাবে।').optional(),
+  searchAliases: productAliasesSchema.optional(),
   canonicalUrl: z.string().url().optional(),
   isFeatured: z.boolean().optional(),
   isActive: z.boolean().optional(),
@@ -150,7 +147,8 @@ export async function PATCH(
       }
     }
 
-    const updateData: any = { ...data }
+    const updateData: Omit<typeof data, 'flashSaleStart' | 'flashSaleEnd'> &
+      Pick<Prisma.ProductUncheckedUpdateInput, 'type' | 'inStock' | 'flashSaleStart' | 'flashSaleEnd' | 'medicine'> = { ...data }
 
     if (data.categoryId && data.categoryId !== existingProduct.categoryId) {
       const category = await prisma.category.findUnique({
@@ -179,8 +177,6 @@ export async function PATCH(
 
     // Handle genericName update or creation
     if (data.genericName !== undefined) {
-      const typeToCheck = updateData.type || existingProduct.type
-
       const medicineData = {
         genericName: data.genericName,
         name: updateData.name || existingProduct.name,
