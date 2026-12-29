@@ -60,6 +60,12 @@ vi.mock('@/lib/prisma', () => {
     },
   }
   const prisma = {
+    product: {
+      findMany: vi.fn(async () => [{
+        id: 'prod_1', name: 'Cream', type: 'GENERAL', category: null, variants: [],
+        stockQuantity: 5, sellingPrice: 120, isFlashSale: true, flashSalePrice: 100,
+      }]),
+    },
     order: { findFirst: vi.fn(async () => h.existingOrder) },
     address: {
       findUnique: vi.fn(async () => ({
@@ -91,23 +97,6 @@ vi.mock('@/lib/prisma', () => {
   }
   return { prisma }
 })
-
-vi.mock('@/lib/order-pricing-quote', () => ({
-  getCheckoutPricingQuote: vi.fn(async ({ items }: { items: { productId?: string; quantity: number }[] }) => ({
-    ok: true,
-    medicines: [],
-    products: [{ id: 'prod_1', sellingPrice: 100, category: null }],
-    membershipPlans: [],
-    regularItems: items,
-    membershipItems: [],
-    regularSubtotal: 100,
-    membershipTotal: 0,
-    subtotal: 100,
-    membershipDiscount: 0,
-    eligibleForCoupon: 100,
-    activeMembership: null,
-  })),
-}))
 
 vi.mock('@/lib/delivery-charge', () => ({
   resolveDeliveryChargeForZone: vi.fn(
@@ -268,6 +257,14 @@ describe('complete delivery address is required', () => {
 })
 
 describe('COD continues to work', () => {
+  it('requires a review before reserving stock when the cart price has changed', async () => {
+    const res = await postOrder({ addressId: 'addr_1', paymentMethod: 'COD', items: [{ ...productLine, price: 90 }] })
+    expect(res.status).toBe(409)
+    expect(h.stockClaims).toEqual([])
+    expect(h.orderCreates).toEqual([])
+    expect(h.forwarded).toEqual([])
+  })
+
   it('creates a PENDING_COD order with server-side pricing and forwards it for fulfilment', async () => {
     const res = await postOrder({ addressId: 'addr_1', paymentMethod: 'COD', items: [productLine] })
     const body = await res.json()
@@ -279,6 +276,7 @@ describe('COD continues to work', () => {
       paymentMethod: 'COD',
       paymentStatus: 'PENDING_COD',
       subtotal: 100,
+      items: { create: [{ productId: 'prod_1', price: 100, total: 100 }] },
       deliveryCharge: 60,
       total: 160,
       status: 'PENDING',

@@ -417,9 +417,10 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           code: couponCode.trim(),
           items: mapCartItemsForApi().map(
-            ({ medicineId, productId, membershipPlanId, quantity }) => ({
+            ({ medicineId, productId, variantId, membershipPlanId, quantity }) => ({
               medicineId,
               productId,
+              variantId,
               membershipPlanId,
               quantity,
             }),

@@ -15,6 +15,7 @@
  */
 
 import { marketingConfig } from "./marketingConfig";
+import { trackStorefrontGA4 } from "./storefront-ga4";
 
 /**
  * GA4 E-commerce Item
@@ -43,6 +44,7 @@ export type EventName =
   | "page_view"
   | "view_item"
   | "view_item_list"
+  | "select_item"
   | "add_to_cart"
   | "remove_from_cart"
   | "view_cart"
@@ -185,6 +187,8 @@ function initDataLayer(): void {
 export function trackEvent(event: EventName, params: EventParams = {}): void {
   if (typeof window === "undefined") return;
 
+  if (event !== "page_view") trackStorefrontGA4(event, params);
+
   if (!marketingConfig.isGTMEnabled()) {
     if (process.env.NODE_ENV === "development") {
       console.log("[Tracking] GTM not enabled, skipping event:", event, params);
@@ -302,6 +306,7 @@ export function trackAddToCart(item: GA4Item, source?: string): void {
     value: value,
     items: [item],
     source,
+    ...(source === "delivery_offers" && { item_list_id: source }),
   });
 
   const pixelParams = {

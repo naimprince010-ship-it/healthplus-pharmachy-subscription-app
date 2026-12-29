@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import { configureStorefrontGA4 } from '@/lib/storefront-ga4'
 import Script from 'next/script'
 import { META_PIXEL_READY } from '@/lib/trackEvent'
 import { captureFacebookPost } from '@/lib/facebook-attribution'
@@ -24,16 +25,16 @@ interface TrackingScriptsProps {
 
 const COOKIE_CONSENT_KEY = 'cookieConsent'
 
-function getCookieConsent(): boolean {
-  if (typeof window === 'undefined') return false
+function getCookieConsent() {
+  if (typeof window === 'undefined') return ''
   const consent = document.cookie
     .split('; ')
     .find((row) => row.startsWith(`${COOKIE_CONSENT_KEY}=`))
-  return consent?.split('=')[1] === 'accepted'
+  return consent?.split('=')[1] ?? ''
 }
 
-function snapshotServer(): boolean {
-  return false
+function snapshotServer() {
+  return ''
 }
 
 function subscribeConsent(listener: () => void) {
@@ -49,7 +50,8 @@ export default function TrackingScripts({
   gdpr,
 }: TrackingScriptsProps) {
   const mounted = useHydrated()
-  const hasConsent = useSyncExternalStore(subscribeConsent, getCookieConsent, snapshotServer)
+  const consent = useSyncExternalStore(subscribeConsent, getCookieConsent, snapshotServer)
+  const hasConsent = consent === 'accepted'
   const pathname = usePathname()
 
   useEffect(() => {
@@ -57,9 +59,6 @@ export default function TrackingScripts({
     window.addEventListener('cookieConsentChanged', captureFacebookPost)
     return () => window.removeEventListener('cookieConsentChanged', captureFacebookPost)
   }, [pathname])
-
-  // Don't render anything on server or before mount
-  if (!mounted) return null
 
   // Check if we should load tracking scripts
   const shouldLoadTracking = gdpr.requireConsentForTracking ? hasConsent : true
@@ -69,7 +68,15 @@ export default function TrackingScripts({
   const enableTracking = process.env.NEXT_PUBLIC_ENABLE_TRACKING === 'true'
   const shouldInject = isProduction || enableTracking
 
-  if (!shouldInject) {
+  const directId = shouldInject && ga4.enabled && /^G-[A-Z0-9]{6,20}$/.test(ga4.measurementId)
+    ? ga4.measurementId : ''
+  useLayoutEffect(() => {
+    const choice = getCookieConsent()
+    const allowed = choice !== 'declined' && (!gdpr.requireConsentForTracking || choice === 'accepted')
+    configureStorefrontGA4(allowed ? directId : '')
+  }, [consent, directId, gdpr.requireConsentForTracking, pathname])
+
+  if (!mounted || !shouldInject) {
     return null
   }
 
@@ -103,26 +110,12 @@ export default function TrackingScripts({
       )}
 
       {/* Google Analytics 4 */}
-      {shouldLoadTracking && ga4.enabled && ga4.measurementId && (
-        <>
-          <Script
-            id="ga4-script"
-            strategy="lazyOnload"
-            src={`https://www.googletagmanager.com/gtag/js?id=${ga4.measurementId}`}
-          />
-          <Script
-            id="ga4-config"
-            strategy="lazyOnload"
-            dangerouslySetInnerHTML={{
-              __html: `
-                window.dataLayer = window.dataLayer || [];
-                function gtag(){dataLayer.push(arguments);}
-                gtag('js', new Date());
-                gtag('config', '${ga4.measurementId}');
-              `,
-            }}
-          />
-        </>
+      {shouldLoadTracking && consent !== 'declined' && directId && (
+        <Script
+          id="ga4-script"
+          strategy="afterInteractive"
+          src={`https://www.googletagmanager.com/gtag/js?id=${directId}&l=halalziGA4`}
+        />
       )}
 
       {/* Facebook Pixel */}

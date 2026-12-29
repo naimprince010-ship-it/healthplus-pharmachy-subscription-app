@@ -24,6 +24,15 @@ export interface EffectivePrices {
   isCampaign: boolean
 }
 
+/** Only a currently active flash price below the regular price can lower the order line.
+ * Product variants, membership and coupon adjustments are priced separately. */
+export function flashAdjustedPrice(product: ProductWithPricing): number {
+  const effective = getEffectivePrices(product)
+  return effective.isFlashSale && effective.price < product.sellingPrice
+    ? effective.price
+    : product.sellingPrice
+}
+
 export function getEffectivePrices(product: ProductWithPricing): EffectivePrices {
   const baseMrp = product.mrp ?? product.sellingPrice
   const now = new Date()

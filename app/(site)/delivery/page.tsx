@@ -1,11 +1,12 @@
 import Link from 'next/link'
 import { MAIN_CONTAINER } from '@/lib/layout'
 import { districts } from '@/lib/districts'
+import { deliveryLocation } from '@/lib/delivery-location'
 import { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Delivery Locations in Bangladesh | Halalzi',
-  description: 'Halalzi provides fast home delivery of authentic medicines, cosmetics, and groceries across all 64 districts in Bangladesh.',
+  title: '৬৪ জেলায় হোম ডেলিভারি ও বিউটি অফার | Halalzi',
+  description: 'জেলা বেছে নিয়ে Halalzi-র স্কিনকেয়ার, মেকআপ ও হেয়ার কেয়ার অফার, ডেলিভারি চার্জ ও আনুমানিক সময় দেখুন।',
   alternates: {
     canonical: '/delivery',
   },
@@ -27,10 +28,10 @@ export default function DeliveryLocationsIndexPage() {
       <div className={MAIN_CONTAINER}>
         <div className="mb-10 text-center">
           <h1 className="text-3xl font-bold text-gray-900 md:text-4xl">
-            Our Delivery Locations
+            আপনার জেলা বেছে নিন
           </h1>
           <p className="mt-4 text-lg text-gray-600 max-w-2xl mx-auto">
-            Halalzi delivers authentic medicines, cosmetics, groceries, and baby care products to all 64 districts in Bangladesh. Find your city below to learn more about our fast delivery service.
+            ৬৪ জেলার ডেলিভারি তথ্য, চলতি অফার ও বাছাই করা বিউটি পণ্য দেখুন।
           </p>
         </div>
 
@@ -46,9 +47,10 @@ export default function DeliveryLocationsIndexPage() {
                     <li key={district.slug}>
                       <Link 
                         href={`/delivery/${district.slug}`}
+                        prefetch={false}
                         className="text-gray-700 hover:text-teal-600 hover:underline transition-colors block py-1"
                       >
-                        {district.name}
+                        {deliveryLocation(district.slug)?.label} · {district.name}
                       </Link>
                     </li>
                   ))}
