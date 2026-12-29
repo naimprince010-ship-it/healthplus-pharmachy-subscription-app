@@ -28,6 +28,25 @@ export function UpdatePrompt() {
   )
 }
 
+export function HomeScreenOption() {
+  const { isIOS, isStandalone, isInstallable, promptInstall } = usePWA()
+  if (isStandalone || (!isIOS && !isInstallable) || /FBAN\/|FBAV\/|FB_IAB\//i.test(navigator.userAgent)) return null
+  if (!isIOS) return (
+    <button type="button" onClick={promptInstall} className="flex min-h-11 items-center gap-2">
+      <Download size={17} /> Halalzi অ্যাপ ইনস্টল করুন
+    </button>
+  )
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer py-3 font-semibold">হোম স্ক্রিনে Halalzi যোগ করুন</summary>
+      <ol className="space-y-2 pb-4">
+        <li>১। Safari-তে <Share aria-hidden className="inline size-4" /> শেয়ার বাটনে চাপুন।</li>
+        <li>২। <Plus aria-hidden className="inline size-4" /> Add to Home Screen বেছে নিয়ে Add চাপুন।</li>
+      </ol>
+    </details>
+  )
+}
+
 export function InstallPrompt() {
   const { showInstallPrompt, isIOS, isInstallable, promptInstall, dismissInstallPrompt, isStandalone } = usePWA()
 
@@ -35,53 +54,7 @@ export function InstallPrompt() {
     return null
   }
 
-  if (isIOS) {
-    return (
-      <div className="fixed bottom-0 left-0 right-0 z-50 p-4 bg-white border-t border-gray-200 shadow-lg animate-slide-up md:bottom-4 md:left-4 md:right-auto md:w-80 md:rounded-lg md:border">
-        <button
-          onClick={dismissInstallPrompt}
-          className="absolute top-2 right-2 p-1 text-gray-400 hover:text-gray-600"
-          aria-label="Close"
-        >
-          <X className="w-5 h-5" />
-        </button>
-        
-        <div className="flex items-start gap-3 pr-6">
-          <div className="flex-shrink-0 w-12 h-12 rounded-xl bg-teal-700 flex items-center justify-center">
-            <span className="text-white font-bold text-lg">H+</span>
-          </div>
-          
-          <div className="flex-1">
-            <h3 className="font-semibold text-gray-900 text-sm">Install Halalzi App</h3>
-            <p className="text-xs text-gray-500 mt-1">
-              Add to your home screen for quick access
-            </p>
-          </div>
-        </div>
-        
-        <div className="mt-4 p-3 bg-gray-50 rounded-lg">
-          <p className="text-xs text-gray-600 mb-2">To install:</p>
-          <ol className="text-xs text-gray-600 space-y-2">
-            <li className="flex items-center gap-2">
-              <span className="flex-shrink-0 w-5 h-5 rounded-full bg-teal-100 text-teal-600 flex items-center justify-center text-xs font-medium">1</span>
-              <span>Tap the <Share className="inline w-4 h-4 text-blue-500" /> Share button</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <span className="flex-shrink-0 w-5 h-5 rounded-full bg-teal-100 text-teal-600 flex items-center justify-center text-xs font-medium">2</span>
-              <span>Scroll and tap <Plus className="inline w-4 h-4" /> &quot;Add to Home Screen&quot;</span>
-            </li>
-          </ol>
-        </div>
-        
-        <button
-          onClick={dismissInstallPrompt}
-          className="mt-3 w-full py-2 text-sm text-gray-500 hover:text-gray-700"
-        >
-          Maybe later
-        </button>
-      </div>
-    )
-  }
+  if (isIOS) return null
 
   if (!isInstallable) {
     return null

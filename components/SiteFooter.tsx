@@ -43,7 +43,7 @@ const DEFAULT_SETTINGS: FooterSettingsData = {
     { label: "আমাদের সম্পর্কে", href: "/about" },
     { label: "মেম্বারশিপ প্ল্যান", href: "/membership" },
     { label: "বিউটি ও গ্রোসারি", href: "/products" },
-    { label: "অফারসমূহ", href: "/offers" },
+    { label: "অফারসমূহ", href: "/flash-sale" },
   ],
   quickLinksTitle: "কুইক লিংকস",
   supportLinks: [
@@ -141,6 +141,7 @@ export async function SiteFooter() {
   // Checkout currently accepts COD only. Do not advertise stale methods from footer settings.
   settings = {
     ...settings,
+    quickLinks: settings.quickLinks.map(link => /^\/offers\/?$/.test(link.href) ? { ...link, href: '/flash-sale' } : link),
     paymentMethods: [{ name: "Cash on delivery", iconKey: "cod" }],
   };
 

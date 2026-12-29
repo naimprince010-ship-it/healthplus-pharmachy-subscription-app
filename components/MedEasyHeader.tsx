@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import {
@@ -15,6 +16,7 @@ import {
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useCart } from "@/contexts/CartContext";
+import { WhatsAppIcon } from "./WhatsAppButton";
 import { CartDrawer } from "./CartDrawer";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import {
@@ -22,6 +24,7 @@ import {
   isMedicineShopEnabled,
 } from "@/lib/site-features";
 import { trackWhatsAppClick } from "@/lib/trackEvent";
+import { collectionUrl } from "@/lib/home-collections";
 import { getStorefrontImageUrl } from "@/lib/image-url";
 import {
   rememberDeliveryZone,
@@ -47,7 +50,6 @@ interface MedEasyHeaderProps {
 }
 
 export function MedEasyHeader({
-  storeName = "Halalzi",
   freeDeliveryThreshold = null,
   whatsappNumber = "",
 }: MedEasyHeaderProps) {
@@ -120,6 +122,7 @@ export function MedEasyHeader({
   const [searchQuery, setSearchQuery] = useState("");
   const query = searchQuery.trim();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const mobileSearchTrigger = useRef<HTMLButtonElement>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -204,6 +207,11 @@ export function MedEasyHeader({
     setSearchQuery("");
   };
 
+  const closeMobileSearch = () => {
+    handleSuggestionClick();
+    mobileSearchTrigger.current?.focus({ preventScroll: true });
+  };
+
   const profileHref = !session
     ? "/auth/signin"
     : session.user?.role === "ADMIN"
@@ -230,7 +238,7 @@ export function MedEasyHeader({
   const deliveryProgress = freeDeliveryThreshold
     ? Math.min(100, (total / freeDeliveryThreshold) * 100)
     : 0;
-  const headerContainer = "mx-auto w-full max-w-[1320px] px-3 sm:px-4 lg:px-6";
+  const headerContainer = "mx-auto w-full max-w-[1320px] px-4 lg:px-6";
 
   return (
     <>
@@ -282,40 +290,36 @@ export function MedEasyHeader({
           </div>
         </div>
         <div className={headerContainer}>
-          <div className="flex min-h-14 items-center justify-between gap-3 border-b border-white/10 py-2 md:hidden">
-            <div className="flex min-h-11 items-center gap-2">
-              <Link href="/" className="flex min-h-11 items-center gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-lg font-bold text-purchase">
-                  H
-                </span>
-                <strong className="block text-base text-white">
-                  Halalzi.com
-                </strong>
-              </Link>
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={openDeliveryPicker}
-                className="flex min-h-11 items-center gap-1 text-left text-[11px] leading-tight text-teal-50"
-              >
-                <MapPin aria-hidden="true" className="size-3 shrink-0" />
-                {deliveryLabel}
-              </button>
-            </div>
+          <div className="flex h-12 items-center justify-between gap-2 text-white md:hidden">
+            <Link href="/" aria-label="Halalzi হোম" className="flex min-h-11 shrink-0 items-center gap-2">
+              <span className="grid size-8 place-content-center rounded-[11px] bg-white text-lg font-bold leading-none text-purchase">H</span>
+              <strong className="text-xl font-bold tracking-tight">Halalzi</strong>
+            </Link>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={deliveryLabel}
+              onClick={openDeliveryPicker}
+              className="ml-auto flex min-h-11 min-w-0 items-center gap-1 text-[13px] font-medium text-white"
+            >
+              <MapPin aria-hidden className="size-4 shrink-0" />
+              <span className="truncate">{deliveryZone?.name || "এলাকা বাছুন"}</span>
+              <ChevronDown aria-hidden className="size-3.5 shrink-0" />
+            </button>
             {cleanWhatsApp && (
               <a
                 href={`https://api.whatsapp.com/send?phone=${cleanWhatsApp}`}
                 target="_blank"
                 rel="noreferrer"
+                aria-label="WhatsApp-এ অর্ডার"
                 onClick={() => trackWhatsAppClick("header_mobile")}
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/70 px-3 text-xs font-bold text-white"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-white"
               >
-                <MessageCircle className="h-4 w-4" />
-                WhatsApp
+                <WhatsAppIcon />
               </a>
             )}
           </div>
-          <div className="flex h-14 items-center justify-between gap-2 sm:h-16 sm:gap-4 lg:h-[72px]">
+          <div className="flex items-center justify-between gap-2 pb-2.5 md:h-16 md:gap-4 md:pb-0 lg:h-[72px]">
             {/* Logo */}
             <Link
               prefetch
@@ -405,17 +409,17 @@ export function MedEasyHeader({
                           >
                             <div className="h-12 w-12 flex-shrink-0 rounded-lg bg-gray-100 overflow-hidden">
                               {item.imageUrl ? (
-                                <img
+                                <Image unoptimized width={48} height={48}
                                   src={
                                     getStorefrontImageUrl(item.imageUrl) ||
                                     "/placeholder-medicine.png"
                                   }
                                   alt={item.name}
-                                  className="h-full w-full object-cover"
+                                  className="h-full w-full object-contain"
                                 />
                               ) : (
                                 <div className="flex h-full w-full items-center justify-center text-purchase-muted text-xs">
-                                  No img
+                                  ছবি নেই
                                 </div>
                               )}
                             </div>
@@ -447,23 +451,20 @@ export function MedEasyHeader({
             </div>
 
             {/* Mobile Search Bar - inline in header */}
-            <div className="min-w-0 flex-1 md:hidden mx-2">
-              <form onSubmit={handleSearch} className="relative w-full">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onClick={() => setMobileSearchOpen(true)}
-                  placeholder="কসমেটিক্স, গ্রোসারি বা ব্র্যান্ড খুঁজুন"
-                  className="h-12 w-full rounded-full border-0 bg-white/90 px-4 pr-10 text-base text-gray-900 placeholder:text-purchase-muted focus:outline-none focus:ring-2 focus:ring-white/50"
-                  readOnly
-                />
-                <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-purchase-muted" />
-              </form>
-            </div>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label="পণ্য বা ব্র্যান্ড খুঁজুন"
+              ref={mobileSearchTrigger}
+              onClick={() => setMobileSearchOpen(true)}
+              className="flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-xl bg-white px-3.5 text-left text-[15px] text-purchase-muted md:hidden"
+            >
+              <Search aria-hidden className="size-[19px] shrink-0 text-purchase" />
+              <span className="truncate">{searchQuery || "পণ্য বা ব্র্যান্ড খুঁজুন"}</span>
+            </button>
 
             {/* Right Side Actions */}
-            <div className="flex items-center gap-2 sm:gap-4">
+            <div className="hidden items-center gap-2 md:flex sm:gap-4">
               {cleanWhatsApp && (
                 <a
                   href={`https://api.whatsapp.com/send?phone=${cleanWhatsApp}`}
@@ -575,19 +576,16 @@ export function MedEasyHeader({
       {/* Mobile Search Modal */}
       {mobileSearchOpen && (
         <div
-          className="fixed inset-0 z-[60] bg-white md:hidden flex flex-col"
+          className="mobile-search-dialog fixed inset-0 z-[60] flex flex-col bg-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-store-ink md:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Search products"
+          onKeyDown={(event) => { if (event.key === "Escape") closeMobileSearch() }}
         >
-          <div className="flex h-14 items-center gap-2 border-b px-4 flex-shrink-0">
+          <div className="flex h-16 shrink-0 items-center gap-2 border-b border-store-line pl-2 pr-3">
             <button
               type="button"
-              onClick={() => {
-                setMobileSearchOpen(false);
-                setSearchQuery("");
-                setShowSuggestions(false);
-              }}
+              onClick={closeMobileSearch}
               aria-label="Close search"
               className="flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 shrink-0"
             >
@@ -595,12 +593,14 @@ export function MedEasyHeader({
             </button>
             <form onSubmit={handleSearch} className="min-w-0 flex-1">
               <input
-                type="text"
+                type="search"
+                enterKeyHint="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={searchPlaceholder}
-                className="w-full border-0 bg-transparent py-2 text-base text-gray-900 placeholder:text-purchase-muted focus:outline-none"
+                aria-label="পণ্য বা ব্র্যান্ড খুঁজুন"
+                placeholder="পণ্য বা ব্র্যান্ড খুঁজুন"
+                className="min-h-11 w-full rounded-xl border border-store-line bg-store-canvas px-3 text-base text-store-ink placeholder:text-purchase-muted focus:border-purchase"
                 autoFocus
               />
             </form>
@@ -615,11 +615,11 @@ export function MedEasyHeader({
           </div>
 
           {/* Mobile Search Suggestions */}
-          <div className="flex-1 overflow-y-auto">
+          <div className="flex-1 overflow-y-auto overscroll-contain">
             {isLoadingSuggestions ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-purchase-muted" />
-                <span className="ml-2 text-sm text-gray-500">Searching...</span>
+                <span className="ml-2 text-sm text-gray-500">খোঁজা হচ্ছে…</span>
               </div>
             ) : suggestions.length > 0 ? (
               <div>
@@ -633,17 +633,17 @@ export function MedEasyHeader({
                   >
                     <div className="h-14 w-14 flex-shrink-0 rounded-lg bg-gray-100 overflow-hidden">
                       {item.imageUrl ? (
-                        <img
+                        <Image unoptimized width={56} height={56}
                           src={
                             getStorefrontImageUrl(item.imageUrl) ||
                             "/placeholder-medicine.png"
                           }
                           alt={item.name}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-contain"
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center text-purchase-muted text-xs">
-                          No img
+                          ছবি নেই
                         </div>
                       )}
                     </div>
@@ -666,13 +666,24 @@ export function MedEasyHeader({
               </div>
             ) : query.length >= 2 ? (
               <div className="py-8 text-center text-sm text-gray-500">
-                No products found
+                কোনো পণ্য পাওয়া যায়নি। অন্য নামে খুঁজে দেখুন।
               </div>
             ) : (
               <div className="p-4">
-                <p className="text-sm text-gray-500">
-                  কসমেটিক্স, গ্রোসারি ও দৈনন্দিন পণ্য খুঁজুন...
-                </p>
+                <p className="mb-3 font-semibold text-store-ink">ক্যাটাগরি থেকে দেখুন</p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {[
+                    ["স্কিনকেয়ার", collectionUrl("skincare")],
+                    ["মেকআপ", collectionUrl("makeup")],
+                    ["হেয়ার কেয়ার", collectionUrl("hair")],
+                    ["ফ্ল্যাশ সেল", "/flash-sale"],
+                  ].map(([label, href]) => (
+                    <Link key={href} href={href} onClick={handleSuggestionClick}
+                      className="inline-flex min-h-11 items-center justify-center rounded-xl bg-purchase-soft px-4 text-sm font-semibold text-purchase-hover">
+                      {label}
+                    </Link>
+                  ))}
+                </div>
               </div>
             )}
           </div>

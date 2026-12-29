@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Clock3 } from 'lucide-react'
+import { collectionUrl, type Collection } from '@/lib/home-collections'
+import { Clock3, Zap } from 'lucide-react'
 import { ProductCard, type ProductCardProps } from '@/components/ProductCard'
 import type { CategoryIconKey } from '@/lib/category-icon-key'
 
@@ -22,14 +23,34 @@ export interface CuratedHomeData {
   brands: Array<{ id: string; name: string; slug: string; logoUrl: string | null }>
 }
 
-const TABS: Array<{ key: CategoryIconKey; label: string }> = [
+const TABS: Array<{ key: Collection; label: string }> = [
   { key: 'skincare', label: 'স্কিন কেয়ার' },
   { key: 'makeup', label: 'মেকআপ' },
   { key: 'hair', label: 'হেয়ার কেয়ার' },
   { key: 'fragrance', label: 'পারফিউম' },
 ]
 
-export function ProductRow({ products, href, showSold = false, limit = 10 }: { products: CuratedProduct[]; href: string; showSold?: boolean; limit?: number }) {
+export function ProductRow({ products, href, showSold = false, limit = 10, mobile = false }: {
+  products: CuratedProduct[]
+  href: string
+  showSold?: boolean
+  limit?: number
+  mobile?: boolean
+}) {
+  if (mobile) {
+    return (
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {products.slice(0, 4).map((product, index) => (
+          <div className="flex min-w-0 flex-col" key={product.id}>
+            <ProductCard product={product} variant="home" className="flex-1" imagePriority={showSold && index < 2} />
+            {showSold && product.soldPercentage != null && (
+              <p className="mt-1 text-center text-xs text-offer">{product.soldPercentage}% বিক্রি হয়েছে</p>
+            )}
+          </div>
+        ))}
+      </div>
+    )
+  }
   return <div className="scrollbar-hide -mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-4 md:gap-4 md:overflow-visible md:px-0 lg:grid-cols-5">
     {products.slice(0, limit).map((product, index) => <div key={product.id} className="w-[150px] flex-shrink-0 snap-start md:w-auto">
       <ProductCard product={product} variant="compact" className="h-full" imagePriority={index < 5} />
@@ -43,7 +64,7 @@ export function ProductRow({ products, href, showSold = false, limit = 10 }: { p
 }
 
 export function SectionHeader({ title, subtitle, href }: { title: string; subtitle?: string | null; href?: string }) {
-  return <div className="mb-[14px] flex min-h-11 items-start justify-between gap-3">
+  return <div className="mb-2 flex min-h-11 items-center justify-between gap-3 lg:mb-[14px] lg:items-start">
     <div className="min-w-0"><h2 className="font-display text-[22px] font-bold leading-tight text-purchase-hover">{title}</h2>{subtitle && <p className="mt-1 text-[13px] text-purchase-muted">{subtitle}</p>}</div>
     {href && <Link href={href} className="inline-flex min-h-11 shrink-0 items-center justify-center px-2 text-sm font-bold text-purchase">সব দেখুন →</Link>}
   </div>
@@ -52,7 +73,7 @@ export function SectionHeader({ title, subtitle, href }: { title: string; subtit
 function FlashCountdown({ endsAt, serverNow }: { endsAt: Date | string; serverNow: Date | string }) {
   const target = useMemo(() => new Date(endsAt).getTime(), [endsAt])
   const serverTimestamp = useMemo(() => new Date(serverNow).getTime(), [serverNow])
-  const [remaining, setRemaining] = useState<number | null>(null)
+  const [remaining, setRemaining] = useState(() => Math.max(0, target - serverTimestamp))
   useEffect(() => {
     const storageKey = 'halalzi-flash-sale-end'
     const storedTarget = Number(window.sessionStorage.getItem(storageKey))
@@ -64,14 +85,14 @@ function FlashCountdown({ endsAt, serverNow }: { endsAt: Date | string; serverNo
     const startedAt = performance.now()
     const tick = () => {
       const next = Math.max(0, initialRemaining - (performance.now() - startedAt))
-      setRemaining((previous) => previous == null ? next : Math.min(previous, next))
+      setRemaining((previous) => Math.min(previous, next))
     }
     tick()
     const timer = window.setInterval(tick, 1000)
     return () => window.clearInterval(timer)
   }, [serverTimestamp, target])
   if (remaining === 0) return null
-  const formatted = remaining == null ? '--:--:--' : [Math.floor(remaining / 3_600_000), Math.floor((remaining % 3_600_000) / 60_000), Math.floor((remaining % 60_000) / 1000)].map((value) => String(value).padStart(2, '0')).join(':')
+  const formatted = [Math.floor(remaining / 3_600_000), Math.floor((remaining % 3_600_000) / 60_000), Math.floor((remaining % 60_000) / 1000)].map((value) => String(value).padStart(2, '0')).join(':')
   const accessibleEndTime = new Intl.DateTimeFormat('bn-BD', {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -80,8 +101,22 @@ function FlashCountdown({ endsAt, serverNow }: { endsAt: Date | string; serverNo
   return <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-bold tabular-nums text-offer"><Clock3 className="h-3.5 w-3.5" aria-hidden /><span className="sr-only">অফার শেষ হবে {accessibleEndTime}</span><span aria-hidden>{formatted}</span></span>
 }
 
-export function FlashSaleHomeSection({ products, endsAt, serverNow }: { products: CuratedProduct[]; endsAt: string | null; serverNow: string }) {
+export function FlashSaleHomeSection({ products, endsAt, serverNow, mobile }: { products: CuratedProduct[]; endsAt: string | null; serverNow: string; mobile?: boolean }) {
   if (!products.length) return null
+  if (mobile) return (
+    <section className="border-t border-store-line pt-1">
+      <div className="mb-2 flex min-h-11 flex-wrap items-center gap-x-2">
+        <h2 className="flex items-center gap-1 text-[20px] font-bold text-store-ink">
+          <Zap aria-hidden size={19} className="fill-offer text-offer" />ফ্ল্যাশ সেল
+        </h2>
+        {endsAt && <div className="rounded-lg bg-orange-50 px-2 py-1 [&>span]:bg-transparent [&>span]:p-0">
+          <FlashCountdown key={endsAt} endsAt={endsAt} serverNow={serverNow} />
+        </div>}
+        <Link href="/flash-sale" className="ml-auto inline-flex min-h-11 items-center text-[13px] font-semibold text-purchase">সব দেখুন →</Link>
+      </div>
+      <ProductRow products={products} href="/flash-sale" showSold mobile />
+    </section>
+  )
   return <section className="mx-4 my-5 rounded-[20px] bg-orange-50 p-5 md:mx-0">
     <div className="mb-[14px] grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 md:flex md:items-center">
       <h2 className="font-display text-[22px] font-bold leading-tight text-purchase-hover">ফ্ল্যাশ সেল</h2>
@@ -92,12 +127,25 @@ export function FlashSaleHomeSection({ products, endsAt, serverNow }: { products
   </section>
 }
 
-export function SkinTypeHomeSection({ skinTypes }: { skinTypes: CuratedHomeData['skinTypes'] }) {
+export function SkinTypeHomeSection({ skinTypes, mobile }: { skinTypes: CuratedHomeData['skinTypes']; mobile?: boolean }) {
   if (skinTypes.length < 3) return null
+  if (mobile) return (
+    <section>
+      <h2 className="mb-3 text-xl font-bold">ত্বকের ধরন অনুযায়ী খুঁজুন</h2>
+      <div className="flex flex-wrap gap-2">
+        {skinTypes.map(type => (
+          <Link key={type.query} href={'/search?q=' + encodeURIComponent(type.query)}
+            className="inline-flex min-h-11 grow items-center justify-center rounded-xl bg-[#fcf0ef] px-3 text-sm font-semibold text-[#7d3545]">
+            {type.label}
+          </Link>
+        ))}
+      </div>
+    </section>
+  )
   return <section className="bg-white px-4 py-5 md:px-0"><SectionHeader title="আপনার স্কিন টাইপ অনুযায়ী" subtitle="আপনার ত্বকের ধরন অনুযায়ী পণ্য খুঁজুন" /><div className="scrollbar-hide flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-4 md:gap-4 md:overflow-visible lg:grid-cols-5">{skinTypes.map((skinType) => <Link key={skinType.label} href={`/search?q=${encodeURIComponent(skinType.query)}`} className="flex min-h-16 min-w-[150px] snap-start flex-col items-center justify-center rounded-2xl border border-pink-100 bg-[#FCE8EC] px-3 font-bold text-[#BE185D] md:min-w-0"><span>{skinType.label}</span><span className="mt-1 text-xs font-medium text-purchase-muted">{skinType.count}টি পণ্য</span></Link>)}</div></section>
 }
 
-export function BestSellerHomeSection({ groups, title }: { groups: CuratedHomeData['bestSellers']; title: CuratedHomeData['bestSellerTitle'] }) {
+export function BestSellerHomeSection({ groups, title, mobile }: { groups: CuratedHomeData['bestSellers']; title: CuratedHomeData['bestSellerTitle']; mobile?: boolean }) {
   const availableTabs = TABS.filter((tab) => (groups[tab.key]?.length ?? 0) > 0)
   const [active, setActive] = useState<CategoryIconKey>(availableTabs[0]?.key ?? 'skincare')
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([])
@@ -110,22 +158,28 @@ export function BestSellerHomeSection({ groups, title }: { groups: CuratedHomeDa
     setActive(availableTabs[next].key)
     buttonRefs.current[next]?.focus()
   }
-  return <section className="bg-white px-4 py-5 md:px-0">
-    <SectionHeader title={title} href="/products" />
-    <div role="tablist" aria-label={`${title} ক্যাটাগরি`} className="scrollbar-hide mb-[14px] flex snap-x snap-mandatory gap-2 overflow-x-auto">
-      {availableTabs.map((tab, index) => <button ref={(node) => { buttonRefs.current[index] = node }} key={tab.key} id={`best-tab-${tab.key}`} type="button" role="tab" aria-selected={active === tab.key} aria-controls={`best-panel-${tab.key}`} tabIndex={active === tab.key ? 0 : -1} onClick={() => setActive(tab.key)} onKeyDown={(event) => {
+  const href = mobile ? collectionUrl(selected.key) : '/products'
+  const id = mobile ? 'mobile-best' : 'best'
+  return <section className={mobile ? '' : 'bg-white px-4 py-5 md:px-0'}>
+    <SectionHeader title={title} href={href} />
+    <div role="tablist" aria-label={`${title} ক্যাটাগরি`} className={mobile ? 'mb-3 flex flex-wrap gap-1' : 'scrollbar-hide mb-[14px] flex snap-x snap-mandatory gap-2 overflow-x-auto'}>
+      {availableTabs.map((tab, index) => <button ref={(node) => { buttonRefs.current[index] = node }} key={tab.key} id={`${id}-tab-${tab.key}`} type="button" role="tab" aria-selected={active === tab.key} aria-controls={`${id}-panel-${tab.key}`} tabIndex={active === tab.key ? 0 : -1} onClick={() => setActive(tab.key)} onKeyDown={(event) => {
         if (event.key === 'ArrowRight') { event.preventDefault(); selectTab(index + 1) }
         if (event.key === 'ArrowLeft') { event.preventDefault(); selectTab(index - 1) }
         if (event.key === 'Home') { event.preventDefault(); selectTab(0) }
         if (event.key === 'End') { event.preventDefault(); selectTab(availableTabs.length - 1) }
-      }} className={`h-11 shrink-0 snap-start rounded-full px-4 text-sm font-bold ${active === tab.key ? 'bg-purchase text-white' : 'border border-store-line bg-white text-purchase-hover'}`}>{tab.label}</button>)}
+      }} className={`min-h-11 shrink-0 snap-start rounded-full ${mobile ? "grow px-2 text-xs" : "px-4 text-sm"} font-bold ${active === tab.key ? 'bg-purchase text-white' : 'border border-store-line bg-white text-purchase-hover'}`}>{tab.label}</button>)}
     </div>
-    <div role="tabpanel" id={`best-panel-${selected.key}`} aria-labelledby={`best-tab-${selected.key}`}><ProductRow products={products} href="/products" /></div>
+    <div role="tabpanel" id={`${id}-panel-${selected.key}`} aria-labelledby={`${id}-tab-${selected.key}`}><ProductRow products={products} href={href} mobile={mobile} /></div>
   </section>
 }
 
-export function GroceryHomeSection({ products }: { products: CuratedProduct[] }) {
+export function GroceryHomeSection({ products, mobile }: { products: CuratedProduct[]; mobile?: boolean }) {
   if (!products.length) return null
+  if (mobile) return <section>
+    <SectionHeader title="দৈনন্দিন বাজার" href={collectionUrl('grocery')} />
+    <ProductRow products={products} href={collectionUrl('grocery')} mobile />
+  </section>
   return <section className="mx-4 my-5 rounded-[20px] bg-purchase-soft p-5 md:mx-0"><SectionHeader title="দৈনন্দিন বাজার" href="/products?category=grocery" /><ProductRow products={products} href="/products?category=grocery" /></section>
 }
 

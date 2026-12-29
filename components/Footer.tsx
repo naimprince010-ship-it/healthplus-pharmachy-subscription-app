@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { HomeScreenOption } from '@/components/InstallPrompt'
 import { Facebook, Instagram, Youtube, Twitter, Linkedin, MapPin, Phone, Mail } from 'lucide-react'
 
 interface FooterLink {
@@ -149,6 +150,7 @@ export function Footer({ settings, medicineShopEnabled }: FooterProps) {
               {settings.quickLinksTitle}
             </h3>
             <ul className="space-y-2">
+              <li className="empty:hidden lg:hidden"><HomeScreenOption /></li>
               {quickLinks.map((link, index) => (
                 <li key={index}>
                   <Link

@@ -75,6 +75,13 @@ html:has(.product-image-dialog:modal) {
   overscroll-behavior: none;
 }
 
+@media (width < 48rem) {
+  html:has(.mobile-search-dialog) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+}
+
 h1,
 h2,
 h3,
@@ -101,6 +108,12 @@ a,
   outline: 2px solid white;
   outline-offset: 0;
   box-shadow: 0 0 0 4px #115e59;
+}
+
+.mobile-search-dialog input:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: -2px;
+  box-shadow: none;
 }
 
 @media (hover: hover) {

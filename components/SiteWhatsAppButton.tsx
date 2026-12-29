@@ -10,7 +10,10 @@ interface SiteWhatsAppButtonProps {
 export function SiteWhatsAppButton({ phone }: SiteWhatsAppButtonProps) {
   const pathname = usePathname();
 
-  // Cart and product detail pages already provide their own contextual actions.
+  // Keep the header action, without covering the mobile product grid.
+  if (pathname === "/" || pathname === "/products" || pathname === "/flash-sale" || pathname.startsWith("/category/")) {
+    return <WhatsAppButton phone={phone} className="hidden lg:block" />;
+  }
   if (pathname === "/cart" || /^\/products\/[^/]+\/?$/.test(pathname)) {
     return null;
   }

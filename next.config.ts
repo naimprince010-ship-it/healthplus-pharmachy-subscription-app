@@ -19,8 +19,10 @@ const nextConfig: NextConfig = {
   },
   // Medicine is no longer sold: send old /medicines links (Google, bookmarks) to the product catalogue.
   async redirects() {
-    if (isMedicineShopEnabled()) return []
+    const offers = { source: '/offers', destination: '/flash-sale', permanent: false }
+    if (isMedicineShopEnabled()) return [offers]
     return [
+      offers,
       { source: '/medicines', destination: '/products', permanent: true },
       { source: '/medicines/:path*', destination: '/products', permanent: true },
     ]

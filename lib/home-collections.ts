@@ -1,0 +1,35 @@
+import { resolveCategoryIconKey, type CategoryIconKey } from '@/lib/category-icon-key'
+
+export const collectionNames = {
+  skincare: 'স্কিনকেয়ার',
+  makeup: 'মেকআপ',
+  hair: 'হেয়ার কেয়ার',
+  fragrance: 'ফ্র্যাগরেন্স',
+  grocery: 'দৈনন্দিন বাজার',
+}
+
+export type Collection = keyof typeof collectionNames
+
+export function isCollection(value: unknown): value is Collection {
+  return typeof value === 'string' && Object.hasOwn(collectionNames, value)
+}
+
+export function collectionUrl(key: Collection) {
+  return '/products?collection=' + key
+}
+
+type Category = { id: string; name: string; slug: string; isMedicineCategory: boolean }
+
+export function homeProductFilter(categories: Category[], keys: CategoryIconKey[]) {
+  const ids = categories
+    .filter((c) => !c.isMedicineCategory && keys.includes(resolveCategoryIconKey(c.slug, c.name)))
+    .map((c) => c.id)
+  return {
+    isActive: true,
+    deletedAt: null,
+    type: 'GENERAL' as const,
+    stockQuantity: { gt: 0 },
+    category: { isMedicineCategory: false, isActive: true },
+    categoryId: { in: ids },
+  }
+}
