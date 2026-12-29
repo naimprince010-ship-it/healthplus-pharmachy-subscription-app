@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectionNames, collectionUrl, homeProductFilter, isCollection } from '@/lib/home-collections'
+import { collectionNames, collectionUrl, homeProductFilter, isCollection, skinCollectionUrl, skinProductFilter, skinTypes } from '@/lib/home-collections'
 
 const category = (slug: string, isMedicineCategory = false) => ({
   id: slug,
@@ -39,6 +39,25 @@ describe('mobile storefront collections', () => {
       deletedAt: null,
       category: { isActive: true, isMedicineCategory: false },
     })
+  })
+
+  it.each(skinTypes)('links the $id banner to an in-stock, skin-specific collection', (skin) => {
+    expect(skinCollectionUrl(skin.id)).toBe('/products?collection=skincare&skin=' + skin.id)
+    const filter = skinProductFilter([
+      category('face-care'), category('body-care'), category('hair-care'),
+      category('baby-skin-care'), category('skin-cream', true),
+    ], skin)
+    expect(filter).toMatchObject({
+      categoryId: { in: ['face-care', 'body-care'] },
+      category: { isActive: true, isMedicineCategory: false },
+      stockQuantity: { gt: 0 },
+      isActive: true,
+      deletedAt: null,
+      type: 'GENERAL',
+    })
+    expect(filter.OR).toContainEqual({ name: { contains: skin.terms[0], mode: 'insensitive' } })
+    expect(filter.OR).toContainEqual({ description: { contains: skin.terms[0], mode: 'insensitive' } })
+    expect(filter.OR).not.toContainEqual({ name: { contains: 'skin', mode: 'insensitive' } })
   })
 
   it('combines fresh and household goods for the grocery destination', () => {

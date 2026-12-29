@@ -6,8 +6,8 @@ import Image from "next/image";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { CategoryIcon } from "@/components/icons/CategoryIcons";
 import { getEffectivePrices } from "@/lib/pricing";
+import { getProductCardDisplay } from "@/lib/product-card-display";
 import { getStorefrontImageUrl } from "@/lib/image-url";
-import { resolveCategoryIconKey } from "@/lib/category-icon-key";
 import { isMedicineShopEnabled } from "@/lib/site-features";
 
 export interface ProductCardProps {
@@ -93,29 +93,7 @@ export function ProductCard({
   const isCompact = variant === "compact" || homeCard;
   const displayImageUrl = getStorefrontImageUrl(product.imageUrl);
   const [imageFailed, setImageFailed] = useState(false);
-  const sizeDisplay =
-    product.sizeLabel?.trim() || product.packSize?.trim() ||
-    (homeCard ? product.name.match(/\b\d+(?:\.\d+)?\s*(?:ml|g|gm|kg|oz|pcs)\b/i)?.[0] : null);
-  const metadata = [sizeDisplay, product.brandName?.trim()]
-    .filter(Boolean)
-    .join(" · ");
-  const iconKey = resolveCategoryIconKey(
-    product.category.slug,
-    product.category.name,
-  );
-  const imageTone = [
-    "makeup",
-    "fragrance",
-    "body",
-    "feminine",
-    "cosmetics",
-  ].includes(iconKey)
-    ? "bg-[#FDF2F4]"
-    : ["skincare", "hair"].includes(iconKey)
-      ? "bg-[#F0FDFA]"
-      : ["grocery", "fresh", "deals"].includes(iconKey)
-        ? "bg-[#FFF7ED]"
-        : "bg-store-canvas";
+  const { title, brand, size } = getProductCardDisplay(product);
 
   // Use pre-computed values from server if available (avoids hydration mismatch)
   // Fall back to computing on client for pages that don't pre-compute
@@ -158,15 +136,15 @@ export function ProductCard({
 
   return (
     <article
-      className={`group relative flex h-full min-h-0 w-full min-w-0 flex-col rounded-2xl border border-store-line bg-white p-2.5 transition-[border-color,box-shadow] duration-300 hover:border-purchase-muted hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] sm:p-3 ${className}`}
+      className={`group relative flex h-full min-h-0 w-full min-w-0 flex-col rounded-2xl border border-product-line bg-white p-2.5 transition-[border-color,box-shadow] duration-300 hover:border-gray-300 hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] sm:p-3 ${className}`}
     >
       <Link
         href={href}
         prefetch
-        className={`relative aspect-square shrink-0 overflow-hidden rounded-xl p-2 ${imageTone}`}
+        className={`relative aspect-square shrink-0 rounded-xl bg-white ${homeCard ? "-m-0.5 sm:-m-1" : "lg:-m-0.5"}`}
       >
         <span className="sr-only">{product.name}</span>
-        <div className="absolute left-2 top-2 z-10 flex max-w-[calc(100%-1rem)] flex-wrap gap-1">
+        <div className="absolute left-1 top-1 z-10 flex flex-col items-start gap-1">
           {hasDiscount && (
             <span className="rounded-md bg-offer px-1.5 py-0.5 text-[11px] font-bold text-white">
               -{Math.round(discountPercent)}%
@@ -190,7 +168,7 @@ export function ProductCard({
                 ? "(max-width: 768px) 50vw, 190px"
                 : "(max-width: 768px) 50vw, (max-width: 1280px) 25vw, 320px"
             }
-            className={`object-contain transition-transform duration-300 group-hover:scale-[1.02] ${homeCard ? "p-1.5" : "p-2"}`}
+            className="object-contain"
           />
         ) : (
           <div
@@ -219,29 +197,40 @@ export function ProductCard({
       <div
         className={`flex min-h-0 flex-1 flex-col ${isCompact ? "mt-2.5" : "mt-3"}`}
       >
-        <h3 className="min-h-[2.5rem] shrink-0 text-[13.5px] font-semibold leading-5 text-store-ink">
+        <h3 className="mt-auto shrink-0 text-store-ink">
           <Link
             href={href}
             prefetch
-            className="line-clamp-2 hover:text-purchase"
+            aria-label={product.name}
+            title={product.name}
+            className="block hover:text-purchase"
           >
-            {product.name}
+            {(brand || size) && (
+              <span className="mb-1.5 flex min-h-5 items-center justify-between gap-1.5 text-[11px] font-semibold leading-4">
+                {brand && (
+                  <span
+                    className="truncate uppercase tracking-[0.05em] text-purchase-muted"
+                    title={brand}
+                  >
+                    {brand}
+                  </span>
+                )}
+                {size && (
+                  <span className="max-w-[60%] shrink-0 rounded-md bg-gray-100 px-1.5 py-0.5 text-purchase-muted [overflow-wrap:anywhere] only:max-w-full">
+                    {size}
+                  </span>
+                )}
+              </span>
+            )}
+            <span className="line-clamp-2 min-h-10 text-sm font-semibold leading-5">
+              {title}
+            </span>
           </Link>
         </h3>
-        <div className={homeCard ? "mt-1 empty:hidden" : "mt-0.5 min-h-[18px]"}>
-          {metadata && (
-            <p
-              className="truncate text-xs font-normal text-purchase-muted"
-              title={metadata}
-            >
-              {metadata}
-            </p>
-          )}
-        </div>
 
-        <div className="mt-auto pt-1">
-          <div className={`flex flex-wrap items-baseline gap-1.5 ${homeCard ? "mt-1" : "mt-2"}`}>
-            <span className="text-[17px] font-bold tabular-nums text-purchase">
+        <div className="pt-3">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-lg font-bold leading-6 tabular-nums text-purchase">
               ৳{formatPrice(price)}
             </span>
             {hasDiscount && (

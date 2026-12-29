@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { collectionUrl, type Collection } from '@/lib/home-collections'
-import { Clock3, Zap } from 'lucide-react'
+import { collectionUrl, skinCollectionUrl, type Collection, type SkinType } from '@/lib/home-collections'
+import { ArrowRight, Clock3, Zap } from 'lucide-react'
 import { ProductCard, type ProductCardProps } from '@/components/ProductCard'
 import type { CategoryIconKey } from '@/lib/category-icon-key'
 
@@ -16,7 +16,7 @@ export interface CuratedHomeData {
   flashSale: CuratedProduct[]
   flashSaleEndsAt: string | null
   serverNow: string
-  skinTypes: Array<{ label: string; query: string; count: number }>
+  skinTypes: Array<Pick<SkinType, 'id' | 'label'> & { count: number }>
   bestSellers: Partial<Record<CategoryIconKey, CuratedProduct[]>>
   bestSellerTitle: 'সবচেয়ে বেশি বিক্রি' | 'নতুন এসেছে'
   grocery: CuratedProduct[]
@@ -127,22 +127,58 @@ export function FlashSaleHomeSection({ products, endsAt, serverNow, mobile }: { 
   </section>
 }
 
+const skinBackgrounds = {
+  dry: 'bg-[#fff0e3]',
+  sensitive: 'bg-[#fcecef]',
+  acne: 'bg-[#e6f5eb]',
+  oily: 'bg-[#e8f4ff]',
+  combination: 'bg-[#f2eefa]',
+} satisfies Record<SkinType['id'], string>
+
 export function SkinTypeHomeSection({ skinTypes, mobile }: { skinTypes: CuratedHomeData['skinTypes']; mobile?: boolean }) {
   if (skinTypes.length < 3) return null
-  if (mobile) return (
-    <section>
-      <h2 className="mb-3 text-xl font-bold">ত্বকের ধরন অনুযায়ী খুঁজুন</h2>
-      <div className="flex flex-wrap gap-2">
-        {skinTypes.map(type => (
-          <Link key={type.query} href={'/search?q=' + encodeURIComponent(type.query)}
-            className="inline-flex min-h-11 grow items-center justify-center rounded-xl bg-[#fcf0ef] px-3 text-sm font-semibold text-[#7d3545]">
-            {type.label}
+  const layout = skinTypes.length === 3 ? 'grid grid-cols-3'
+    : 'scrollbar-hide flex snap-x snap-mandatory overflow-x-auto sm:grid sm:auto-cols-fr sm:grid-flow-col sm:overflow-visible'
+
+  return (
+    <section className={mobile ? undefined : 'py-5'}>
+      <h2 className="mb-3 font-display text-xl font-bold text-store-ink lg:text-[22px]">
+        ত্বকের ধরন অনুযায়ী খুঁজুন
+      </h2>
+      <div className={`${layout} gap-2 sm:gap-3 lg:gap-4`}>
+        {skinTypes.map(({ id, label, count }) => (
+          <Link
+            key={id}
+            href={skinCollectionUrl(id)}
+            prefetch={false}
+            aria-label={`${label} ত্বকের জন্য ${count.toLocaleString('bn-BD')}টি পণ্য দেখুন`}
+            className={`@container group min-w-0 shrink-0 basis-[30%] snap-start overflow-hidden rounded-2xl text-store-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purchase ${skinBackgrounds[id]}`}
+          >
+            <span className="flex h-full flex-col @[248px]:flex-row-reverse">
+              <Image
+                src={`/skin-types/${id}.webp`}
+                alt=""
+                width={540}
+                height={540}
+                unoptimized
+                className="aspect-[1.08] h-auto w-full object-cover @[248px]:aspect-square @[248px]:w-1/2 @[248px]:[mask-image:linear-gradient(to_right,transparent,black_24%)]"
+              />
+              <span className="flex flex-1 flex-col items-center justify-center gap-1 px-1 py-2.5 @[148px]:py-3 @[248px]:items-start @[248px]:gap-2 @[248px]:pl-4">
+                <span className="text-[15px] font-semibold leading-tight @[110px]:text-base @[148px]:text-lg @[248px]:text-[22px]">{label}</span>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-purchase group-hover:underline @[148px]:text-sm">
+                  <span>
+                    <span className="hidden @[112px]:inline">{count.toLocaleString('bn-BD')}টি </span>
+                    পণ্য দেখুন
+                  </span>
+                  <ArrowRight aria-hidden className="size-3.5 shrink-0 motion-safe:transition-transform group-hover:translate-x-0.5 @[148px]:size-4" />
+                </span>
+              </span>
+            </span>
           </Link>
         ))}
       </div>
     </section>
   )
-  return <section className="bg-white px-4 py-5 md:px-0"><SectionHeader title="আপনার স্কিন টাইপ অনুযায়ী" subtitle="আপনার ত্বকের ধরন অনুযায়ী পণ্য খুঁজুন" /><div className="scrollbar-hide flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-4 md:gap-4 md:overflow-visible lg:grid-cols-5">{skinTypes.map((skinType) => <Link key={skinType.label} href={`/search?q=${encodeURIComponent(skinType.query)}`} className="flex min-h-16 min-w-[150px] snap-start flex-col items-center justify-center rounded-2xl border border-pink-100 bg-[#FCE8EC] px-3 font-bold text-[#BE185D] md:min-w-0"><span>{skinType.label}</span><span className="mt-1 text-xs font-medium text-purchase-muted">{skinType.count}টি পণ্য</span></Link>)}</div></section>
 }
 
 export function BestSellerHomeSection({ groups, title, mobile }: { groups: CuratedHomeData['bestSellers']; title: CuratedHomeData['bestSellerTitle']; mobile?: boolean }) {

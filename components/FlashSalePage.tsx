@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { Clock, Zap } from 'lucide-react'
 import { AddToCartButton } from '@/components/AddToCartButton'
@@ -194,16 +195,18 @@ export default function FlashSalePage() {
             return (
               <div
                 key={product.id}
-                className="group flex h-full flex-col overflow-hidden rounded-lg bg-white shadow-sm transition-shadow hover:shadow-md"
+                className="flex h-full flex-col overflow-hidden rounded-lg border border-product-line bg-white transition-shadow hover:shadow-md"
               >
                 {/* Product Image */}
                 <Link href={`/products/${product.slug}`} className="block">
-                  <div className="relative aspect-square overflow-hidden bg-gray-100">
+                  <div className="relative aspect-square bg-white">
                     {displayImageUrl ? (
-                      <img
+                      <Image
+                        fill
+                        unoptimized
                         src={displayImageUrl}
                         alt={product.name}
-                        className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                        className="object-contain"
                       />
                     ) : (
                       <div className="flex h-full items-center justify-center text-gray-400 text-xs">
@@ -211,7 +214,7 @@ export default function FlashSalePage() {
                       </div>
                     )}
                     {/* Discount Badge */}
-                    <div className="absolute right-1 top-1 rounded-full bg-red-500 px-2 py-0.5 text-xs font-bold text-white shadow">
+                    <div className="absolute right-1 top-1 rounded-full bg-offer px-2 py-0.5 text-xs font-bold text-white">
                       {product.discountPercentage}% OFF
                     </div>
                   </div>
@@ -229,7 +232,7 @@ export default function FlashSalePage() {
                   {/* Pricing */}
                   <div className="mb-2">
                     <div className="flex items-baseline gap-1">
-                      <span className="text-sm font-bold text-teal-600">
+                      <span className="text-sm font-bold text-purchase">
                         ৳{product.flashSalePrice?.toFixed(0)}
                       </span>
                       <span className="text-[10px] text-gray-500 line-through">
