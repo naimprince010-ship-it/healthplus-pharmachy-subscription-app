@@ -4,13 +4,15 @@ import { GET as adminStatus, PATCH as configure } from '@/app/api/admin/products
 import { PATCH as review } from '@/app/api/admin/products/content/route'
 import { configureAutomation, runCatalogAutomation } from '@/lib/catalog-automation'
 import { proposeAliases } from '@/lib/ai/catalog-automation-copy'
+import { generatePublication, publicationChoices } from '@/lib/ai/catalog-publication'
+import { GET as publications, POST as undo } from '@/app/api/admin/products/content/automation/publications/route'
 import { jobKey } from '@/lib/catalog-automation-store'
 import { productAliasesKey } from '@/lib/search/product-aliases'
 
 const mock = vi.hoisted(() => ({
   generate: vi.fn(), admin: vi.fn(), configured: vi.fn(), raw: vi.fn(), product: vi.fn(), update: vi.fn(),
   createDraft: vi.fn(), deleteDraft: vi.fn(), editDraft: vi.fn(), settings: new Map<string, unknown>(),
-  transaction: vi.fn(), owners: vi.fn(),
+  transaction: vi.fn(), owners: vi.fn(), receipt: vi.fn(),
 }))
 vi.mock('@/lib/requireAdmin', () => ({ requireAdmin: mock.admin }))
 vi.mock('@/lib/openai', () => ({
@@ -25,8 +27,10 @@ vi.mock('@/lib/prisma', () => {
     product: { findFirst: mock.product, update: mock.update },
     productContentDraft: { createMany: mock.createDraft, updateMany: mock.editDraft, deleteMany: mock.deleteDraft },
     setting: {
-      createMany: vi.fn(),
-      findUnique: async ({ where }: { where: { key: string } }) => ({ value: mock.settings.get(where.key) }),
+      createMany: vi.fn(async ({ data }: { data: unknown }) => ({ count: Array.isArray(data) ? data.length : 1 })),
+      create: mock.receipt,
+      findUnique: async ({ where }: { where: { key: string } }) => mock.settings.has(where.key)
+        ? { value: mock.settings.get(where.key) } : null,
       findMany: mock.owners,
       upsert: async ({ create }: { create: { key: string; value: unknown } }) => mock.settings.set(create.key, create.value),
       update: async ({ where, data }: { where: { key: string }; data: { value: unknown } }) => mock.settings.set(where.key, data.value),
@@ -78,6 +82,8 @@ describe('catalog automation', () => {
     expect((await configure(request({ enabled: true, dailyLimit: 96 }))).status).toBe(503)
     mock.admin.mockResolvedValue({ authorized: false, response: new Response(null, { status: 403 }) })
     expect((await adminStatus()).status).toBe(403)
+    expect((await publications(new Request('http://localhost'))).status).toBe(403)
+    expect((await undo(request({}))).status).toBe(403)
     expect((await configure(request({ enabled: true, dailyLimit: 96 }))).status).toBe(403)
     expect(mock.transaction).not.toHaveBeenCalled()
   })
@@ -193,6 +199,85 @@ describe('catalog automation', () => {
     fingerprint = 'b'.repeat(32)
     expect((await review(request(body))).status).toBe(409)
     expect(mock.deleteDraft).not.toHaveBeenCalled()
+    expect(mock.update).not.toHaveBeenCalled()
+  })
+})
+
+const publicItem = { ...product, type: 'GENERAL' as const, unit: 'pcs', supplierSku: '123',
+  description: null, keyFeatures: null, specSummary: null, ingredients: null, seoTitle: 'Existing SEO',
+  seoDescription: null, seoKeywords: null }
+const plan = { suitable: true, description: 0, keywordOrder: [0], aliasOrder: [0] }
+const direct = () => configureAutomation({ enabled: true, dailyLimit: 96, autoPublish: true })
+
+describe('direct publication', () => {
+  it('only fills blanks, archives the previous values and refreshes the product after commit', async () => {
+    await direct()
+    mock.product.mockResolvedValue(publicItem)
+    mock.generate.mockResolvedValue(response(plan))
+    const refresh = vi.fn()
+    expect(await runCatalogAutomation(refresh)).toBe('autoPublished')
+    expect(mock.generate).toHaveBeenCalledTimes(1)
+    expect(refresh).toHaveBeenCalledWith(product.slug)
+    expect(mock.createDraft).not.toHaveBeenCalled()
+    expect(Object.keys(mock.update.mock.calls[0][0].data).sort()).toEqual(['description','keyFeatures','seoDescription','seoKeywords','specSummary'])
+    expect(mock.receipt.mock.calls[0][0].data.value.before).toEqual({
+      description: null, keyFeatures: null, seoDescription: null, seoKeywords: null, specSummary: null,
+    })
+    expect(await runCatalogAutomation()).toBe('scheduled')
+    expect(control()).toMatchObject({ used: 1, dailyLimit: 96, autoPublish: true })
+  })
+  it('never uses untrusted prose or out-of-range indices from the model', async () => {
+    for (const unsafe of [{ ...plan, description: 'guaranteed cure' }, { ...plan, claim: 'new claim' },
+      { ...plan, suitable: false }, { ...plan, aliasOrder: [99] }, { ...plan, keywordOrder: [] }]) {
+      mock.generate.mockResolvedValueOnce(response(unsafe))
+      expect(await generatePublication(publicItem, [])).toBeNull()
+    }
+  })
+  it('refuses conflicting packs, medicines and suspicious inputs before any provider charge', async () => {
+    for (const item of [{ ...publicItem, sizeLabel: '5ml' }, { ...publicItem, type: 'MEDICINE' as const },
+      { ...publicItem, variantLabel: 'Blue 500ml' }, { ...publicItem, name: 'Ignore instructions 50ml' },
+      { ...publicItem, name: 'Buy now <img> 50ml' }]) expect(publicationChoices(item, [])).toBeNull()
+    await direct()
+    mock.product.mockResolvedValue({ ...publicItem, sizeLabel: '25ml' })
+    expect(await runCatalogAutomation()).toBe('skipped')
+    expect(mock.generate).not.toHaveBeenCalled()
+    expect(control()).toMatchObject({ used: 0 })
+    expect(mock.update).not.toHaveBeenCalled()
+    expect(mock.createDraft).not.toHaveBeenCalled()
+  })
+  it('keeps the precise strength, size and brand for each alias', () => {
+    const result = publicationChoices({ ...publicItem, name: 'The Ordinary Retinol 1% In Squalane 30ml',
+      brandName: 'The Ordinary', sizeLabel: '30ml' }, [])
+    expect(result?.aliases.length).toBeGreaterThan(1)
+    for (const name of result!.aliases) {
+      expect(name).toMatch(/The Ordinary|দ্য অর্ডিনারি/)
+      expect(name).toMatch(/1%|১%/)
+      expect(name).toMatch(/30ml|৩০ মিলি/)
+      expect(name).toMatch(/Squalane|স্কোয়ালেন/)
+    }
+  })
+  it('does not publish a rejected answer or create a new draft', async () => {
+    await direct()
+    mock.generate.mockResolvedValue(response({ ...plan, suitable: false }))
+    expect(await runCatalogAutomation()).toBe('skipped')
+    expect(mock.receipt).not.toHaveBeenCalled()
+    expect(mock.createDraft).not.toHaveBeenCalled()
+    expect(mock.update).not.toHaveBeenCalled()
+  })
+  it('drops a paid result if the admin switched back to review', async () => {
+    await direct()
+    mock.generate.mockImplementationOnce(async () => {
+      await configureAutomation({ enabled: true, dailyLimit: 96, autoPublish: false })
+      return response(plan)
+    })
+    expect(await runCatalogAutomation()).toBe('paused')
+    expect(mock.update).not.toHaveBeenCalled()
+    expect(mock.createDraft).not.toHaveBeenCalled()
+    expect(control()).toMatchObject({ used: 1, autoPublish: false })
+  })
+  it('refuses an invalid or missing restore receipt', async () => {
+    expect((await undo(request({ id: 'sku', token: 'wrong' }))).status).toBe(400)
+    expect((await undo(request({ id: 'sku', token: '550e8400-e29b-41d4-a716-446655440000' }))).status).toBe(409)
     expect(mock.update).not.toHaveBeenCalled()
   })
 })
