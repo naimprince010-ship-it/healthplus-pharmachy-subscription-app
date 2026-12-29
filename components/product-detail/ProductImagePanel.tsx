@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRef, useState } from "react";
-import { Maximize2, X } from "lucide-react";
+import { ZoomIn, X } from "lucide-react";
 import { CategoryIconByKey } from "@/components/icons/CategoryIcons";
 import type { CategoryIconKey } from "@/lib/category-icon-key";
 
@@ -10,25 +10,28 @@ export function ProductImagePanel({
   name,
   imageUrl,
   iconKey,
+  padded = false,
 }: {
   name: string;
   imageUrl: string | null;
   iconKey: CategoryIconKey;
+  padded?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const zoomDialog = useRef<HTMLDialogElement>(null);
   const hasImage = Boolean(imageUrl && !failed);
   return (
     <>
-      <div className="relative aspect-square overflow-hidden rounded-2xl border border-slate-100 bg-[#F8FAFC]">
+      <div className="relative isolate h-[clamp(205px,57vw,300px)] overflow-hidden rounded-2xl bg-[linear-gradient(128deg,#e0eef6,#f8fbfd_25%,#e7f3f9_49%,#f1f8fd_64%,#dceaf6)] md:h-full md:min-h-[350px] lg:min-h-[414px]">
         {hasImage ? (
           <Image
             src={imageUrl!}
             alt={name}
             fill
-            priority
-            sizes="(max-width:1023px) 100vw, 620px"
-            className="object-contain p-5"
+            loading="eager"
+            fetchPriority="high"
+            sizes="(max-width:767px) 90vw, (max-width:1200px) 44vw, 550px"
+            className={`object-contain mix-blend-multiply ${padded ? "-translate-x-[2%] -translate-y-[4%] scale-[1.23] md:scale-110" : "p-2"}`}
             onError={() => setFailed(true)}
           />
         ) : (
@@ -41,10 +44,12 @@ export function ProductImagePanel({
             type="button"
             aria-haspopup="dialog"
             onClick={() => zoomDialog.current?.showModal()}
-            className="absolute bottom-4 right-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-4 text-sm font-semibold text-slate-700 shadow-sm"
+            aria-label="বড় করে দেখুন"
+            className="absolute inset-0 flex cursor-zoom-in items-end justify-end p-2.5 focus-visible:-outline-offset-4"
           >
-            <Maximize2 className="h-4 w-4" />
-            বড় করে দেখুন
+            <span className="grid size-10 place-items-center rounded-full bg-white text-store-ink shadow-sm">
+              <ZoomIn className="size-5" aria-hidden />
+            </span>
           </button>
         )}
       </div>

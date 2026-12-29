@@ -210,6 +210,23 @@ const plan = { suitable: true, description: 0, keywordOrder: [0], aliasOrder: [0
 const direct = () => configureAutomation({ enabled: true, dailyLimit: 96, autoPublish: true })
 
 describe('direct publication', () => {
+  it('uses explicit label facts in both options without guessing ingredients or instructions', () => {
+    const result = publicationChoices({ ...publicItem, name: 'Demo Fragrance Free Cleanser For Dry Skin 50ml' }, [])
+    expect(result?.descriptions).toHaveLength(2)
+    for (const summary of result!.descriptions) {
+      expect(summary).toContain('শুষ্ক ত্বকের জন্য')
+      expect(summary).toContain('সুগন্ধিমুক্ত')
+      expect(summary).toContain('৫০ মিলি')
+      expect(summary).not.toMatch(/সেরামাইড|ব্যবহার করুন|হায়ালুরোনিক/)
+    }
+    expect(result!.meta.length).toBeLessThanOrEqual(160)
+  })
+  it('keeps Bengali text with only brand data and avoids unsupported claims', () => {
+    const result = publicationChoices({ ...publicItem, sizeLabel: null, name: 'Demo Essential' }, [])
+    for (const summary of result!.descriptions) expect(summary).toMatch(/[\u0980-\u09ff]/)
+    const other = publicationChoices({ ...publicItem, name: 'Demo Lotion Not For Dry Skin 50ml' }, [])
+    expect(other!.features).not.toContain('শুষ্ক')
+  })
   it('only fills blanks, archives the previous values and refreshes the product after commit', async () => {
     await direct()
     mock.product.mockResolvedValue(publicItem)
