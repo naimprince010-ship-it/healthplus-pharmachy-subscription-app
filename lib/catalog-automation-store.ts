@@ -22,14 +22,18 @@ export async function sourceVersion(tx: Tx, id: string) {
   return row?.version
 }
 
-export async function nextCandidate(tx: Tx, now: number) {
+export async function nextCandidate(tx: Tx, now: number, direct = false) {
   const [row] = await tx.$queryRaw<{ id: string; version: string; attempts: number }[]>`
     SELECT p.id, ${fingerprint} AS version,
       CASE WHEN j.value->>'version' = ${fingerprint} THEN (j.value->>'attempts')::int ELSE 0 END AS attempts
     ${source}
     LEFT JOIN "Setting" j ON j.key = 'catalog-automation:item:' || p.id
     LEFT JOIN "ProductContentDraft" d ON d."productId" = p.id
-    WHERE p."deletedAt" IS NULL AND d."productId" IS NULL AND (
+    WHERE p."deletedAt" IS NULL AND d."productId" IS NULL
+    ${direct ? Prisma.sql`AND p."isActive" AND p.type = 'GENERAL' AND NOT c."isMedicineCategory"
+      AND NOT EXISTS (SELECT 1 FROM "Medicine" m WHERE m."productId" = p.id)` : Prisma.empty}
+    AND NOT EXISTS (SELECT 1 FROM "Setting" u WHERE u.key = 'catalog-automation:undo:' || p.id)
+    AND (
       j.id IS NULL OR j.value->>'version' IS DISTINCT FROM ${fingerprint} OR
       (j.value->>'state' IN ('working', 'retry') AND (j.value->>'attempts')::int < ${maxAttempts}
         AND (j.value->>'retryAt')::bigint <= ${now}))

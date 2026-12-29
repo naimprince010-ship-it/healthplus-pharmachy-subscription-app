@@ -1,13 +1,20 @@
-# Catalog draft automation
+# Catalog automation
 
-The worker is disabled until an admin enables it in `/admin/products/content`. Deployment alone does not turn on generation. Only the existing admin review flow can publish.
+New installations start disabled. Existing installations retain their schedule, usage and review mode. Direct publication requires an explicit mode change by an admin in `/admin/products/content`. Changing modes invalidates in-flight work without resetting metering.
+
+## Direct publication
+
+- **সরাসরি প্রকাশ বেছে নিন** switches future jobs to direct publication. **খসড়া মোডে ফিরুন** resumes private drafts. **বন্ধ করুন** stops both. Existing drafts are excluded in either automatic flow.
+- The worker only updates active general products outside medicine categories, with no medicine record. Storefront copy is assembled from catalog facts. An AI editor checks suitability and chooses descriptions, keywords and search spellings by index. Free-form model text cannot go live. Sparse or unsafe identities, inconsistent packs and invalid choices are skipped. Information may be brief where the product name is the only reliable source.
+- The worker fills only empty copy fields and appends matching aliases within the 20-name limit. A serializable transaction also stores a product-specific receipt under `catalog-automation:undo:<productId>`. A receipt prevents duplicate work. No schema migration is needed.
+- **সরাসরি প্রকাশের তালিকা** opens recent automatic publications with product links. Use **আগের অবস্থায় ফিরুন** to restore the previous copy and remove the added aliases. A rollback checks the receipt token, current product fingerprint and alias ownership and stops if there are newer content edits or drafts. It does not undo inventory or price changes. The restored version is skipped until its source changes. Switch to review mode before reverting the deployment.
 
 ## Operation
 
 - Configure server-only `OPENAI_API_KEY` and `CRON_SECRET` in the target environment. The existing `OPENAI_MODEL` setting is honored. Keep preview databases separate from production.
 - The scheduler calls `GET /api/cron/catalog-content` with the cron bearer token every five minutes. Check that the host supports this frequency and the scheduled endpoint is active before enabling the worker. The readiness check only verifies presence of configuration.
 - Choose a daily request limit between 1 and 288. The default is 96, normally one slot every 15 minutes. Reservations are distributed over the Bangladesh day and counted before a model call, including failed attempts. Missed slots are not backfilled. Pausing and resuming does not reset the count. This is a request cap for the worker only. Actual charges depend on the model and token usage.
-- Start small. In **অটো খসড়া দেখুন**, review facts against labels, size, shade, claims and alternative searches before publishing. Existing aliases are retained. Remove conflicting suggestions. Approving a draft replaces description, features, specifications, SEO title, SEO description and keywords. The search name limit is 20 per product.
+- In review mode, use **অটো খসড়া দেখুন** to check facts against labels, size, shade, claims and alternative searches before publishing. Existing aliases are retained. Remove conflicting suggestions. Manually approving a draft replaces description, features, specifications, SEO title, SEO description and keywords. The search name limit is 20 per product.
 - To stop, choose **বন্ধ করুন**. A request already in flight may still incur charges. Its uncommitted result is dropped. Previously created drafts remain available. Pause before removing a deployment or changing providers.
 
 ## Recovery
