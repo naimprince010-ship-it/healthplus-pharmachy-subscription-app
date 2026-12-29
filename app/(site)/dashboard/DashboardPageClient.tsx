@@ -1,5 +1,6 @@
 'use client'
 
+import { HomeScreenOption } from '@/components/InstallPrompt'
 import { useEffect, useState } from 'react'
 import { useSession, signOut } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
@@ -790,6 +791,7 @@ export default function DashboardPageClient() {
           <div className="mt-8 pt-6 border-t border-gray-200">
             <h2 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4 px-2">Account Options</h2>
             <div className="bg-white rounded-xl shadow-sm divide-y divide-gray-100">
+              <div className="empty:hidden px-4 text-purchase"><HomeScreenOption /></div>
               <Link href="/dashboard/profile" className="flex items-center gap-4 p-4 hover:bg-gray-50 transition-colors">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-600">
                   <User className="h-5 w-5" />

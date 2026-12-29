@@ -1,7 +1,8 @@
+import { homeProductFilter, type Collection } from '@/lib/home-collections'
 import { buildProductWhereClause } from '@/lib/homeSections'
 import { getEffectivePrices } from '@/lib/pricing'
 import { resolveCategoryIconKey, type CategoryIconKey } from '@/lib/category-icon-key'
-import type { SubscriptionPlan } from '@prisma/client'
+import type { Prisma, SubscriptionPlan } from '@prisma/client'
 import { isGroceryShopEnabled, isHomeCategoryVisible } from '@/lib/site-features'
 
 const PRODUCT_SELECT = {
@@ -30,7 +31,7 @@ const PRODUCT_SELECT = {
   medicine: { select: { discountPercentage: true, packSize: true } },
 } as const
 
-function mapHomeProduct(product: any) {
+function mapHomeProduct(product: Prisma.ProductGetPayload<{ select: typeof PRODUCT_SELECT }>) {
   const rawDiscount = product.discountPercentage ?? product.medicine?.discountPercentage
   const discountPercentage = rawDiscount ? Number(rawDiscount) : null
   const effectivePrices = getEffectivePrices({
@@ -57,6 +58,24 @@ function mapHomeProduct(product: any) {
   }
 }
 
+/** The grid and its "see all" destination must use the same active category group. */
+export async function getHomeCollection(key: Collection, page: number) {
+  const { prisma } = await import('@/lib/prisma')
+  const categories = await prisma.category.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true, slug: true, isMedicineCategory: true },
+  })
+  const limit = 24
+  const rows = await prisma.product.findMany({
+    where: homeProductFilter(categories, key === 'grocery' ? ['fresh', 'grocery'] : [key]),
+    orderBy: [{ isFeatured: 'desc' }, { popularityScore: 'desc' }, { id: 'asc' }],
+    skip: (page - 1) * limit,
+    take: limit + 1,
+    select: PRODUCT_SELECT,
+  })
+  return { items: rows.slice(0, limit).map(mapHomeProduct), hasNext: rows.length > limit }
+}
+
 const BEST_SELLER_KEYS: CategoryIconKey[] = ['skincare', 'makeup', 'hair', 'fragrance']
 const SKIN_TYPES = [
   { label: 'তৈলাক্ত', query: 'oily skin', terms: ['oily', 'oil control', 'sebum'] },
@@ -77,12 +96,9 @@ export async function getCuratedHomeData() {
       where: { isActive: true },
       select: { id: true, name: true, slug: true, isMedicineCategory: true },
     })
-    const categoryIds = (keys: CategoryIconKey[]) => categories
-      .filter((category) => !category.isMedicineCategory && keys.includes(resolveCategoryIconKey(category.slug, category.name)))
-      .map((category) => category.id)
     const rankedKeys: CategoryIconKey[] = [...BEST_SELLER_KEYS, 'grocery', 'fresh']
     const rankedQueries = rankedKeys.map((key) => prisma.product.findMany({
-      where: { isActive: true, deletedAt: null, type: 'GENERAL', stockQuantity: { gt: 0 }, category: { isMedicineCategory: false }, categoryId: { in: categoryIds([key]) } },
+      where: homeProductFilter(categories, [key]),
       select: {
         ...PRODUCT_SELECT,
         orderItems: {
@@ -136,10 +152,10 @@ export async function getCuratedHomeData() {
       }))),
     ])
 
-    const ranked = candidateGroups.flat().map((product) => ({
+    const ranked = candidateGroups.flat().map(({ orderItems, ...product }) => ({
       product,
       key: resolveCategoryIconKey(product.category.slug, product.category.name),
-      sold: product.orderItems.reduce((sum, item) => sum + item.quantity, 0),
+      sold: orderItems.reduce((sum, item) => sum + item.quantity, 0),
     }))
     const productsWithRecentSales = candidateGroups.flat().filter((product) => product.orderItems.some((item) => item.quantity > 0)).length
     const hasReliableBestSellerRanking = productsWithRecentSales >= 10
@@ -154,8 +170,8 @@ export async function getCuratedHomeData() {
     }
 
     const bestSellers = Object.fromEntries(BEST_SELLER_KEYS.map((key) => [key, choose([key], true)]))
-    const flashSale = flashRaw.map((product) => {
-      const sold = product.orderItems
+    const flashSale = flashRaw.map(({ orderItems, ...product }) => {
+      const sold = orderItems
         .filter((item) => !product.flashSaleStart || item.order.createdAt >= product.flashSaleStart)
         .reduce((sum, item) => sum + item.quantity, 0)
       const denominator = sold + product.stockQuantity

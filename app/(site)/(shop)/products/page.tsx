@@ -1,3 +1,8 @@
+import Link from 'next/link'
+import { ProductCard } from '@/components/ProductCard'
+import { collectionNames, collectionUrl, isCollection } from '@/lib/home-collections'
+import { getHomeCollection } from '@/lib/home-page-data'
+import { isGroceryShopEnabled } from '@/lib/site-features'
 import { Suspense } from 'react'
 import { MobileShopServer } from '@/components/MobileShopServer'
 import { MAIN_CONTAINER_WITH_SIDEBAR } from '@/lib/layout'
@@ -32,7 +37,34 @@ function ProductsDesktopSkeleton() {
   )
 }
 
-export default function ProductsPage() {
+export default async function ProductsPage({ searchParams }: {
+  searchParams: Promise<{ collection?: string; page?: string }>
+}) {
+  const { collection, page: param } = await searchParams
+  if (isCollection(collection) && (collection !== 'grocery' || isGroceryShopEnabled())) {
+    const page = typeof param === 'string' && /^[1-9]\d{0,3}$/.test(param) ? Number(param) : 1
+    const { items, hasNext } = await getHomeCollection(collection, page)
+    const link = collectionUrl(collection)
+    return (
+      <section className="mx-auto max-w-6xl px-1 pt-4 pb-24 text-store-ink">
+        <Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm text-purchase">← হোম</Link>
+        <h1 className="mb-4 text-2xl font-bold">{collectionNames[collection]}</h1>
+        {items.length ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {items.map((item, index) => (
+              <ProductCard key={item.id} product={item} variant="home" imagePriority={index < 2} />
+            ))}
+          </div>
+        ) : (
+          <p>এখন এই পাতায় পণ্য নেই। <Link className="text-purchase underline" href="/products">সব পণ্য দেখুন</Link></p>
+        )}
+        <nav aria-label="পণ্যের পাতা" className="mt-5 flex gap-5 text-purchase">
+          {page > 1 && <Link className="py-3" href={link + '&page=' + (page - 1)}>← আগের পাতা</Link>}
+          {hasNext && <Link className="ml-auto py-3" href={link + '&page=' + (page + 1)}>পরের পাতা →</Link>}
+        </nav>
+      </section>
+    )
+  }
   return (
     <>
       {/* Desktop View - shows traditional product grid with filters */}

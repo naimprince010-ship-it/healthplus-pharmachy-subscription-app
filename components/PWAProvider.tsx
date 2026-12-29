@@ -82,7 +82,7 @@ export function PWAProvider({ children }: { children: ReactNode }) {
     const isFacebookBrowser = /FBAN\/|FBAV\/|FB_IAB\//i.test(navigator.userAgent)
     let promptTimer: ReturnType<typeof setTimeout>
     const schedulePrompt = (delay: number) => {
-      if (isStandalone || isFacebookBrowser) return
+      if (isStandalone || isFacebookBrowser || isIOS || window.matchMedia('(max-width: 1023px)').matches) return
       try {
         const dismissed = Number(localStorage.getItem('pwa-install-dismissed') || 0)
         if (Date.now() - dismissed <= 7 * 24 * 60 * 60 * 1000) return
@@ -111,8 +111,6 @@ export function PWAProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
     window.addEventListener('appinstalled', handleAppInstalled)
-
-    if (isIOS) schedulePrompt(5000)
 
     return () => {
       clearTimeout(promptTimer)

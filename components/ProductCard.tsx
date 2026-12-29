@@ -55,7 +55,7 @@ export interface ProductCardProps {
 
 interface ProductCardComponentProps {
   product: ProductCardProps;
-  variant?: "default" | "compact";
+  variant?: "default" | "compact" | "home";
   className?: string;
   /** First above-the-fold cards only — boosts LCP via next/image preload (few per viewport). */
   imagePriority?: boolean;
@@ -89,11 +89,13 @@ export function ProductCard({
     productId = product.id;
   }
 
-  const isCompact = variant === "compact";
+  const homeCard = variant === "home";
+  const isCompact = variant === "compact" || homeCard;
   const displayImageUrl = getStorefrontImageUrl(product.imageUrl);
   const [imageFailed, setImageFailed] = useState(false);
   const sizeDisplay =
-    product.sizeLabel?.trim() || product.packSize?.trim() || null;
+    product.sizeLabel?.trim() || product.packSize?.trim() ||
+    (homeCard ? product.name.match(/\b\d+(?:\.\d+)?\s*(?:ml|g|gm|kg|oz|pcs)\b/i)?.[0] : null);
   const metadata = [sizeDisplay, product.brandName?.trim()]
     .filter(Boolean)
     .join(" · ");
@@ -170,7 +172,7 @@ export function ProductCard({
               -{Math.round(discountPercent)}%
             </span>
           )}
-          {isFlashActive && (
+          {isFlashActive && !(homeCard && hasDiscount) && (
             <span className="rounded-md bg-[#FFEDD5] px-1.5 py-0.5 text-[11px] font-bold text-[#9A3412]">
               ফ্ল্যাশ
             </span>
@@ -188,7 +190,7 @@ export function ProductCard({
                 ? "(max-width: 768px) 50vw, 190px"
                 : "(max-width: 768px) 50vw, (max-width: 1280px) 25vw, 320px"
             }
-            className="object-contain p-2 transition-transform duration-300 group-hover:scale-[1.02]"
+            className={`object-contain transition-transform duration-300 group-hover:scale-[1.02] ${homeCard ? "p-1.5" : "p-2"}`}
           />
         ) : (
           <div
@@ -226,7 +228,7 @@ export function ProductCard({
             {product.name}
           </Link>
         </h3>
-        <div className="mt-0.5 min-h-[18px]">
+        <div className={homeCard ? "mt-1 empty:hidden" : "mt-0.5 min-h-[18px]"}>
           {metadata && (
             <p
               className="truncate text-xs font-normal text-purchase-muted"
@@ -238,7 +240,7 @@ export function ProductCard({
         </div>
 
         <div className="mt-auto pt-1">
-          <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
+          <div className={`flex flex-wrap items-baseline gap-1.5 ${homeCard ? "mt-1" : "mt-2"}`}>
             <span className="text-[17px] font-bold tabular-nums text-purchase">
               ৳{formatPrice(price)}
             </span>
