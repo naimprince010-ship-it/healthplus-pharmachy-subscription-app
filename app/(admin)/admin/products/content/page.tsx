@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
+import CatalogAutomation from '@/components/admin/CatalogAutomation'
 import { CatalogRequestError, requestCatalogDraft, shouldPauseDraftBatch } from '@/lib/catalog-draft-request'
 
 type Copy = { description: string; seoTitle: string; seoDescription: string; keyFeatures?: string; specSummary?: string; seoKeywords?: string }
@@ -17,6 +18,8 @@ type Row = {
   existingTitle: string | null; existingMeta: string | null
   draftFeatures: string | null; draftSpecs: string | null; draftKeywords: string | null
   editedCopy?: Copy
+  autoHash: string | null; suggestions: string[] | null; savedAliases: string[] | null
+  editedAliases?: string; existingDescription: string | null
 }
 type Category = { name: string; slug: string }
 const endpoint = '/api/admin/products/content'
@@ -43,15 +46,29 @@ function draftCopy(row: Row): Copy {
 }
 
 function submitReview(row: Row, action: ReviewAction) {
-  return submit('PATCH', { action, id: row.id, revision: row.revision, ...(action !== 'discard' && { copy: draftCopy(row) }) })
+  const suggestions = row.editedAliases?.split('\n').map(name => name.trim()).filter(Boolean) ?? row.suggestions ?? []
+  return submit('PATCH', { action, id: row.id, revision: row.revision, ...(row.autoHash && { autoHash: row.autoHash }),
+    ...(action !== 'discard' && { copy: draftCopy(row), ...(row.autoHash && { suggestions }) }) })
 }
 
-function DraftEditor({ row, busy, setCopy, review }: {
+function DraftEditor({ row, busy, setCopy, setAliases, review }: {
+  setAliases: (value: string) => void
   row: Row; busy: boolean; setCopy: (copy: Copy) => void; review: (action: ReviewAction) => void
 }) {
   const copy = draftCopy(row)
   const detailed = copy.keyFeatures !== undefined
   return <fieldset disabled={busy} className="mt-3 space-y-3">
+    {row.autoHash && <div className="space-y-2 rounded-lg bg-teal-50 p-3">
+      <p className="font-medium text-teal-950">অটো খসড়া · প্রকাশের আগে পণ্যের সাইজ, ভ্যারিয়েন্ট ও সব দাবি যাচাই করুন।</p>
+      <details><summary className="cursor-pointer">আগের বিবরণ ও SEO দেখুন</summary>
+        <p className="whitespace-pre-line">{[row.existingDescription, row.existingTitle, row.existingMeta].filter(Boolean).join('\n') || 'আগের লেখা নেই।'}</p>
+      </details>
+      <p>আগের সার্চ নাম ({row.savedAliases?.length ?? 0}/২০) · {row.savedAliases?.join(' · ') || 'নেই'}</p>
+      <label className="block">নতুন বিকল্প নাম (প্রতি লাইনে একটি, আগের নামসহ সর্বোচ্চ ২০টি)
+        <textarea className={input} rows={4} value={row.editedAliases ?? row.suggestions?.join('\n') ?? ''} onChange={e => setAliases(e.target.value)} />
+      </label>
+      <p>প্রকাশ করলে নিচের ছয়টি ঘর বদলাবে এবং নতুন নাম যোগ হবে। আগের নামগুলো থাকবে।</p>
+    </div>}
     <label className="block">বাংলা বিবরণ<textarea className={input} rows={4} value={copy.description} onChange={e => setCopy({ ...copy, description: e.target.value })} /></label>
     {detailed && <>
       <label className="block">মূল বৈশিষ্ট্য (প্রতি লাইনে একটি)<textarea className={input} rows={3} value={copy.keyFeatures} onChange={e => setCopy({ ...copy, keyFeatures: e.target.value })} /></label>
@@ -73,6 +90,7 @@ export default function ProductContentPage() {
   const review = view === 'review'
   const detailed = view === 'detailed'
   const [incomplete, setIncomplete] = useState(true)
+  const [autoOnly, setAutoOnly] = useState(false)
   const [category, setCategory] = useState('')
   const [stock, setStock] = useState(true)
   const [page, setPage] = useState(1)
@@ -92,7 +110,7 @@ export default function ProductContentPage() {
   const [confirming, setConfirming] = useState(false)
   const [singleBusy, setSingleBusy] = useState(false)
   const busy = confirming || singleBusy || !!progress
-  const query = new URLSearchParams({ category, stock: stock ? '1' : '0', view, incomplete: incomplete ? '1' : '0', page: String(page) }).toString()
+  const query = new URLSearchParams({ category, stock: stock ? '1' : '0', view, auto: autoOnly ? '1' : '0', incomplete: incomplete ? '1' : '0', page: String(page) }).toString()
   const requestKey = query + '#' + refresh
   const loading = loadedQuery !== requestKey
 
@@ -111,10 +129,10 @@ export default function ProductContentPage() {
       if (controller.signal.aborted) return
       setLoadError('')
       setRows(previous => {
-        const edits = new Map(previous.filter(row => row.editedCopy).map(row => [row.id, row]))
+        const edits = new Map(previous.filter(row => row.editedCopy || row.editedAliases !== undefined).map(row => [row.id, row]))
         return data.rows.map((row: Row) => {
           const edited = edits.get(row.id)
-          return edited && edited.revision === row.revision ? { ...row, editedCopy: edited.editedCopy } : row
+          return edited && edited.revision === row.revision ? { ...row, editedCopy: edited.editedCopy, editedAliases: edited.editedAliases } : row
         })
       })
       setTotal(data.total)
@@ -127,6 +145,7 @@ export default function ProductContentPage() {
   }, [query, requestKey])
 
   function changeView(next: View) {
+    setAutoOnly(false)
     setView(next)
     setPage(1)
     setSelected([])
@@ -144,7 +163,7 @@ export default function ProductContentPage() {
         setRows(items => items.map(item => item.id === row.id ? {
           ...item, description: saved.description, seoTitle: saved.seoTitle, seoDescription: saved.seoDescription,
           draftFeatures: saved.keyFeatures ?? null, draftSpecs: saved.specSummary ?? null, draftKeywords: saved.seoKeywords ?? null,
-          editedCopy: undefined, revision: result.revision,
+          editedCopy: undefined, editedAliases: undefined, suggestions: result.suggestions ?? item.suggestions, revision: result.revision,
         } : item))
       } else {
         setSelected(ids => ids.filter(id => id !== row.id))
@@ -200,6 +219,9 @@ export default function ProductContentPage() {
   return <main className="space-y-5">
     <Link className="text-sm text-teal-700" href="/admin/products">← Products</Link>
     <h1 className="text-2xl font-bold">পণ্যের বাংলা বিবরণ</h1>
+    <CatalogAutomation key={refresh} busy={busy} onReview={() => {
+      changeView('review'); setAutoOnly(true); setStock(false); setCategory(''); setRefresh(n => n + 1)
+    }} />
     <fieldset disabled={busy} className="space-y-4">
       <div className="flex flex-wrap gap-2">
         <button className={detailed ? primary : button} aria-pressed={detailed} onClick={() => changeView('detailed')}>বিস্তারিত বাংলা (৫০টি পর্যন্ত)</button>
@@ -214,6 +236,7 @@ export default function ProductContentPage() {
           {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
         </select></label>
         <label><input type="checkbox" checked={stock} onChange={e => { setStock(e.target.checked); setPage(1); setSelected([]) }} /> প্রকাশিত ও স্টকে আছে</label>
+        {review && <label><input type="checkbox" checked={autoOnly} onChange={e => { setAutoOnly(e.target.checked); setPage(1); setSelected([]) }} /> শুধু অটো খসড়া</label>}
         {detailed && <label><input type="checkbox" checked={incomplete} onChange={e => { setIncomplete(e.target.checked); setPage(1); setSelected([]) }} /> শুধু যেসব পণ্যের লেখা অসম্পূর্ণ</label>}
       </div>
     </fieldset>
@@ -233,7 +256,7 @@ export default function ProductContentPage() {
         </>}
       </div>
       {confirming && <div role="group" aria-label="নিশ্চিতকরণ" className="flex flex-wrap items-center gap-3 rounded-lg border border-teal-700 p-3">
-        <p>{review ? selected.length + 'টি পণ্যের খসড়া সাইটে প্রকাশ করবেন?' : 'নির্বাচিত কিছু পণ্যের সংক্ষিপ্ত খসড়া আছে। সেগুলোর বদলে নতুন বিস্তারিত খসড়া তৈরি করবেন?'}</p>
+        <p>{review ? selected.length + 'টি পণ্যের খসড়া সাইটে প্রকাশ করবেন? অটো খসড়ার নতুন সার্চ নামও যোগ হবে।' : 'নির্বাচিত কিছু পণ্যের সংক্ষিপ্ত খসড়া আছে। সেগুলোর বদলে নতুন বিস্তারিত খসড়া তৈরি করবেন?'}</p>
         <button className={primary} onClick={processSelected}>{review ? 'প্রকাশ নিশ্চিত করুন' : 'বিস্তারিত খসড়া তৈরি করুন'}</button>
         <button className={button} onClick={() => setConfirming(false)}>ফিরে যান</button>
       </div>}
@@ -250,6 +273,7 @@ export default function ProductContentPage() {
         </details>
         {errors[row.id] && <p role="alert" className="text-red-700">{errors[row.id]}</p>}
         {review && <DraftEditor row={row} busy={busy} review={action => reviewOne(row, action)}
+          setAliases={editedAliases => setRows(items => items.map(item => item.id === row.id ? { ...item, editedAliases } : item))}
           setCopy={editedCopy => setRows(items => items.map(item => item.id === row.id ? { ...item, editedCopy } : item))} />}
       </article>)}
       {total > 50 && <div className="flex items-center gap-3">

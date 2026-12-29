@@ -8,6 +8,8 @@ import { invalidateSearchIndex } from '@/lib/search-index'
 import { CatalogDraftOutputError, copySchema, detailedCopySchema, detailedSourceHash, draftSourceSelect,
   generateCatalogCopy, generateDetailedCopy, sourceHash } from '@/lib/catalog-content'
 import { ProductContentOutputError } from '@/lib/ai/generate-product-content'
+import { AliasLimitError, reviewAutomaticDraft } from '@/lib/catalog-automation-store'
+import { ProductAliasConflict, productAliasesSchema } from '@/lib/search/product-alias-settings'
 import OpenAI from 'openai'
 
 export const runtime = 'nodejs'
@@ -28,7 +30,9 @@ export async function GET(request: Request) {
     p."seoTitle", p."seoDescription", p."seoKeywords"]) AS fields(value) WHERE COALESCE(value, '') ~ '^[[:space:]]*$')`
   const scope = Prisma.sql`FROM "Product" p JOIN "Category" c ON c.id = p."categoryId"
     LEFT JOIN "ProductContentDraft" d ON d."productId" = p.id
+    LEFT JOIN "Setting" j ON d."sourceHash" LIKE 'auto:%' AND j.key = 'catalog-automation:item:' || p.id
     WHERE p."deletedAt" IS NULL
+    ${review && params.get('auto') === '1' ? Prisma.sql`AND d."sourceHash" LIKE 'auto:%'` : Prisma.empty}
     ${category ? Prisma.sql`AND c.slug = ${category}` : Prisma.empty}
     ${params.get('stock') === '1' ? Prisma.sql`AND p."isActive" AND p."stockQuantity" > 0` : Prisma.empty}
     AND ${review ? Prisma.sql`d."productId" IS NOT NULL` : detailed ? Prisma.sql`d."keyFeatures" IS NULL`
@@ -40,6 +44,9 @@ export async function GET(request: Request) {
   const rows = await prisma.$queryRaw(Prisma.sql`SELECT p.id, p.name, p.slug, p.type, p."supplierSku",
     p."sizeLabel", p."keyFeatures", p.ingredients, p."specSummary", p."brandName", p."stockQuantity", c.name AS category,
     p."seoTitle" AS "existingTitle", p."seoDescription" AS "existingMeta",
+    CASE WHEN d."sourceHash" LIKE 'auto:%' THEN d."sourceHash" END AS "autoHash",
+    j.value->'suggestions' AS suggestions, j.value->'existing' AS "savedAliases",
+    CASE WHEN d."sourceHash" LIKE 'auto:%' THEN p.description END AS "existingDescription",
     d.description, d."seoTitle", d."seoDescription", d.revision, d."sourceNotes",
     d."keyFeatures" AS "draftFeatures", d."specSummary" AS "draftSpecs", d."seoKeywords" AS "draftKeywords"
     ${scope} ORDER BY p."popularityScore" DESC, p.id LIMIT 50 OFFSET ${(current - 1) * 50}`)
@@ -50,6 +57,7 @@ const generateInput = z.object({ id: z.string().min(1), notes: z.string().trim()
   mode: z.enum(['simple', 'detailed']).default('simple'), revision: z.number().int().positive().nullable().optional() })
 const reviewInput = z.object({
   id: z.string().min(1), revision: z.number().int().positive(),
+  autoHash: z.string().regex(/^auto:[a-f0-9]{32}$/).optional(), suggestions: productAliasesSchema.optional(),
   action: z.enum(['save', 'publish', 'discard']), copy: z.union([detailedCopySchema, copySchema.strict()]).optional(),
 })
 
@@ -126,6 +134,28 @@ export async function PATCH(request: Request) {
   const input = reviewInput.safeParse(await request.json().catch(() => null))
   if (!input.success) return fail('খসড়ার তথ্য অসম্পূর্ণ।', 400)
   const { id, revision, action, copy } = input.data
+  const { autoHash, suggestions } = input.data
+  if (autoHash) {
+    const full = copy && 'keyFeatures' in copy ? copy : undefined
+    if (action !== 'discard' && (!full || !suggestions)) return fail('বিস্তারিত বিবরণ ও বিকল্প নাম যাচাই করুন।', 400)
+    try {
+      const result = await prisma.$transaction(tx => reviewAutomaticDraft(tx,
+        { id, revision, autoHash, action, suggestions, copy: full }), { isolationLevel: 'Serializable' })
+      if (!result) return fail('পণ্য বা খসড়া বদলেছে। তালিকা আবার দেখুন। পণ্যের তথ্য বদলে থাকলে পুরোনো অটো খসড়া বাতিল করুন। নতুন তথ্য দিয়ে আবার খসড়া তৈরি হবে।', 409)
+      if (action === 'discard') return Response.json({ discarded: true })
+      if (action === 'save') return Response.json({ revision: revision + 1, suggestions: 'suggestions' in result ? result.suggestions : [] })
+      revalidatePath('/products/' + result.slug)
+      if (result.type === 'MEDICINE') revalidatePath('/medicines/' + result.slug)
+      invalidateSearchIndex()
+      return Response.json({ published: true })
+    } catch (error) {
+      if (error instanceof AliasLimitError) return fail('আগের নামসহ সর্বোচ্চ ২০টি বিকল্প নাম রাখা যাবে।', 400)
+      if (error instanceof ProductAliasConflict) return fail(error.message, 409)
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') return conflict()
+      throw error
+    }
+  }
+  if (suggestions) return conflict()
   const version = { productId: id, revision }
   if (action === 'discard') {
     const result = await prisma.productContentDraft.deleteMany({ where: version })

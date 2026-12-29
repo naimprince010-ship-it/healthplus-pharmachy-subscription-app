@@ -2,6 +2,10 @@
   "buildCommand": "next build",
   "crons": [
     {
+      "path": "/api/cron/catalog-content",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/discount-engine",
       "schedule": "0 0 * * *"
     },
