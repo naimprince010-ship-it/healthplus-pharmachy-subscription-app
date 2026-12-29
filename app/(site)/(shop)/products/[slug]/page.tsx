@@ -8,7 +8,16 @@ import { getStorefrontImageUrl } from "@/lib/image-url";
 import { resolveCategoryIconKey } from "@/lib/category-icon-key";
 import { serializeJsonLd } from "@/lib/serialize-json-ld";
 import { getEffectivePrices } from "@/lib/pricing";
-import { getPilotProductSeo } from "@/lib/pilot-product-seo";
+import {
+  ArrowUpRight,
+  CircleCheck,
+  Droplets,
+  Layers,
+  MessageCircle,
+} from "lucide-react";
+import { localizePack, productPageCopy } from "@/lib/product-page";
+import { parseKeyFeatureLine } from "@/lib/product-detail-display";
+import { ProductSections } from "@/components/product-detail/ProductSections";
 import { getBasicSettings } from "@/lib/settings-server";
 import { ProductImagePanel } from "@/components/product-detail/ProductImagePanel";
 import { ProductPurchasePanel } from "@/components/product-detail/ProductPurchasePanel";
@@ -47,10 +56,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await getCachedProductBySlug(slug).catch(() => null);
   if (!p || !p.isActive || p.deletedAt)
     return { robots: { index: false, follow: false } };
-  const pilot = getPilotProductSeo(p.slug, p.supplierSku);
-  const title = p.seoTitle?.trim() ||
+  const { pilot, useReviewedMeta, description: intro } = productPageCopy(p);
+  const title =
+    p.seoTitle?.trim() ||
     (pilot ? `${p.name} | Halalzi` : `${p.name} — দাম ও বিস্তারিত | Halalzi`);
-  const description = p.seoDescription?.trim() ||
+  const savedMeta = p.seoDescription?.trim();
+  const oldMeta =
+    p.name + " এর দাম ও স্টকের তথ্য দেখুন। Halalzi থেকে অনলাইনে অর্ডার করুন।";
+  const description =
+    (useReviewedMeta &&
+      (!savedMeta || savedMeta === oldMeta) &&
+      p.name + "। " + intro) ||
+    savedMeta ||
     (pilot ? `${pilot.description} Halalzi-তে দাম ও স্টক দেখুন।` : summary(p));
   const canonical = `${SITE}/products/${p.slug}`;
   const image = getStorefrontImageUrl(p.imageUrl);
@@ -156,6 +173,7 @@ export default async function ProductPage({ params }: Props) {
   ]);
   const variants = p.variants.map((v) => ({
     ...v,
+    sizeLabel: v.sizeLabel ? localizePack(v.sizeLabel) : null,
     mrp: v.mrp == null ? null : Number(v.mrp),
     sellingPrice: Number(v.sellingPrice),
     discountPercentage:
@@ -172,8 +190,18 @@ export default async function ProductPage({ params }: Props) {
         }
       : undefined;
   const brandName = p.brandName || p.manufacturer?.name;
-  const pilot = getPilotProductSeo(p.slug, p.supplierSku);
-  const productDescription = p.description?.trim() || pilot?.description;
+  const {
+    pilot,
+    description: productDescription,
+    intro,
+    highlights,
+    reviewed,
+    ingredients,
+    brand,
+    title,
+    label,
+    size,
+  } = productPageCopy(p);
   const verifiedGtin = variants.length === 0 ? pilot?.gtin13 : undefined;
   const absoluteImage = image
     ? image.startsWith("http")
@@ -220,16 +248,103 @@ export default async function ProductPage({ params }: Props) {
   const info = [
     ["ব্র্যান্ড", p.brandName],
     ["ক্যাটাগরি", p.category.name],
-    ["সাইজ", p.sizeLabel?.trim() || pilot?.size],
+    ["সাইজ", size || p.sizeLabel?.trim() || pilot?.size],
     ["বারকোড", verifiedGtin],
     ["ভেরিয়েন্ট", p.variantLabel],
     ["প্রস্তুতকারক", p.manufacturer?.name],
   ].filter((r): r is [string, string] => Boolean(r[1]));
-  const features =
-    p.keyFeatures
-      ?.split(/\r?\n/)
-      .map((s) => s.replace(/^[-•]\s*/, "").trim())
-      .filter(Boolean) || [];
+  const sections = [];
+  if (productDescription && !intro) {
+    sections.push({
+      label: "বিবরণ",
+      content: (
+        <p className="max-w-prose whitespace-pre-line">{productDescription}</p>
+      ),
+    });
+  }
+  if (highlights.length) {
+    sections.push({
+      label: "মূল বৈশিষ্ট্য",
+      content: (
+        <ul className="grid gap-4 sm:grid-cols-2 sm:gap-6">
+          {highlights.map((line, i) => {
+            const feature = parseKeyFeatureLine(line);
+            const Icon =
+              reviewed && i < 2 ? (i === 0 ? Layers : Droplets) : CircleCheck;
+            return (
+              <li key={i} className="flex items-start gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#edf7f5] text-purchase">
+                  <Icon className="size-5" aria-hidden />
+                </span>
+                <div className="self-center">
+                  <p className="font-semibold text-store-ink">
+                    {feature.title}
+                  </p>
+                  {feature.detail && (
+                    <p className="text-sm sm:text-base">{feature.detail}</p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ),
+    });
+  }
+  if (ingredients)
+    sections.push({
+      label: "উপাদান",
+      content: <p className="max-w-prose whitespace-pre-line">{ingredients}</p>,
+    });
+  if (reviewed?.usage)
+    sections.push({
+      label: "ব্যবহারবিধি",
+      content: <p className="max-w-prose">{reviewed.usage}</p>,
+    });
+  const source = reviewed?.source || pilot?.source;
+  sections.push({
+    label: "পণ্যের তথ্য",
+    content: (
+      <>
+        <dl className="max-w-2xl divide-y divide-store-line">
+          {info.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-4 py-2 first:pt-0">
+              <dt>{k}</dt>
+              <dd className="text-right font-semibold text-store-ink">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {p.specSummary?.trim() &&
+          p.specSummary.trim() !==
+            "পণ্যের নাম — " + p.name + "\nপ্যাক — " + size && (
+            <p className="mt-3 whitespace-pre-line">{p.specSummary}</p>
+          )}
+        {pilot?.verifiedDetails && (
+          <p className="mt-3 max-w-prose">{pilot.verifiedDetails}</p>
+        )}
+        {source && (
+          <a
+            className="mr-4 inline-flex min-h-11 items-center text-purchase underline"
+            href={source}
+          >
+            ব্র্যান্ডের পণ্যের তথ্য দেখুন
+          </a>
+        )}
+        {reviewed && (
+          <a
+            className="inline-flex min-h-11 items-center text-purchase underline"
+            href={reviewed.usageSource}
+          >
+            ব্র্যান্ডের ব্যবহারবিধি
+          </a>
+        )}
+      </>
+    ),
+  });
+  const wa = (
+    process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || basic.storePhone
+  ).replace(/\D/g, "");
+  const message = encodeURIComponent(p.name + "\n" + canonical);
   const related = co.map(({ relatedProduct }) => {
     const relatedPrices = getEffectivePrices({
       sellingPrice: Number(relatedProduct.sellingPrice),
@@ -284,8 +399,8 @@ export default async function ProductPage({ params }: Props) {
         name={p.name}
         url={canonical}
       />
-      <div className="bg-slate-50 pb-6 text-slate-900 lg:pb-16">
-        <div className="mx-auto max-w-[1320px] px-4 py-4 sm:px-6 lg:py-8">
+      <div className="bg-white pb-6 text-[#142d30] lg:pb-16">
+        <div className="mx-auto max-w-[1200px] px-4 py-4 sm:px-6 lg:py-6">
           <nav
             aria-label="Breadcrumb"
             className="mb-5 hidden text-sm text-slate-600 lg:block"
@@ -304,9 +419,11 @@ export default async function ProductPage({ params }: Props) {
               <li className="truncate text-slate-900">{p.name}</li>
             </ol>
           </nav>
-          <div className="grid items-start gap-6 lg:grid-cols-2 lg:gap-10">
-            <div className="lg:sticky lg:top-32">
+          <div className="grid gap-4 md:grid-cols-[0.91fr_1.09fr] md:gap-7 lg:gap-12">
+            <div className="min-w-0 md:max-h-[520px]">
               <ProductImagePanel
+                key={p.id}
+                padded={Boolean(reviewed)}
                 name={p.name}
                 imageUrl={image}
                 iconKey={resolveCategoryIconKey(
@@ -315,20 +432,10 @@ export default async function ProductPage({ params }: Props) {
                 )}
               />
             </div>
-            <article className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
-              <p className="mb-2 text-sm font-semibold text-teal-700">
-                {p.category.name}
-              </p>
-              <h1 className="text-2xl font-bold leading-tight text-slate-950 sm:text-3xl">
-                {p.name}
-              </h1>
-              {p.brandName && (
-                <p className="mt-2 text-sm text-slate-600">
-                  ব্র্যান্ড: {p.brandName}
-                </p>
-              )}
-              <div className="my-5 border-t" />
+            <article className="min-w-0 self-center md:py-3">
               <ProductPurchasePanel
+                key={p.id}
+                display={{ brand, title, label, size, intro }}
                 productId={p.id}
                 name={p.name}
                 slug={p.slug}
@@ -357,12 +464,22 @@ export default async function ProductPage({ params }: Props) {
                 freeDeliveryThreshold={
                   cartSettings?.freeDeliveryThreshold ?? null
                 }
-                whatsappNumber={(
-                  process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || basic.storePhone
-                ).trim()}
               />
             </article>
           </div>
+          <ProductSections key={p.id} sections={sections} />
+          {wa && (
+            <a
+              href={`https://api.whatsapp.com/send?phone=${wa}&text=${message}`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex min-h-14 items-center justify-center gap-2 border-y border-store-line text-[15px] font-semibold text-purchase hover:bg-teal-50"
+            >
+              <MessageCircle className="size-5" aria-hidden />
+              WhatsApp-এ অর্ডার করুন
+              <ArrowUpRight className="size-4" aria-hidden />
+            </a>
+          )}
           <div className="mt-8 space-y-8">
             {related.length > 0 && (
               <FrequentlyBoughtTogether
@@ -376,101 +493,6 @@ export default async function ProductPage({ params }: Props) {
                 }}
                 items={related}
               />
-            )}
-            {(productDescription ||
-              features.length ||
-              p.ingredients ||
-              info.length > 0) && (
-              <section className="rounded-2xl bg-white p-5 sm:p-7">
-                <h2 className="text-2xl font-bold">পণ্যের বিস্তারিত</h2>
-                <div className="mt-4 divide-y">
-                  {productDescription && (
-                    <details open className="py-4">
-                      <summary className="min-h-11 cursor-pointer font-bold">
-                        বিবরণ
-                      </summary>
-                      <p className="whitespace-pre-line text-slate-700">
-                        {productDescription}
-                      </p>
-                    </details>
-                  )}
-                  {pilot?.verifiedDetails && (
-                    <details className="py-4">
-                      <summary className="min-h-11 cursor-pointer font-bold">
-                        ব্র্যান্ডের তথ্য
-                      </summary>
-                      <p className="text-slate-700">{pilot.verifiedDetails}</p>
-                      {pilot.source && (
-                        <a href={pilot.source} className="mt-2 inline-block text-teal-700 underline">
-                          ব্র্যান্ডের পণ্যের তথ্য দেখুন
-                        </a>
-                      )}
-                    </details>
-                  )}
-                  {features.length > 0 && (
-                    <details className="py-4">
-                      <summary className="min-h-11 cursor-pointer font-bold">
-                        মূল বৈশিষ্ট্য
-                      </summary>
-                      <ul className="list-disc space-y-2 pl-5 text-slate-700">
-                        {features.map((x, i) => (
-                          <li key={i}>{x}</li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
-                  {p.ingredients && (
-                    <details className="py-4">
-                      <summary className="min-h-11 cursor-pointer font-bold">
-                        উপাদান
-                      </summary>
-                      <p className="whitespace-pre-line text-slate-700">
-                        {p.ingredients}
-                      </p>
-                    </details>
-                  )}
-                  {info.length > 0 &&
-                    (productDescription || features.length || p.ingredients ? (
-                      <details className="py-4">
-                        <summary className="min-h-11 cursor-pointer font-bold">
-                          পণ্যের তথ্য
-                        </summary>
-                        <table className="mt-2 w-full text-sm">
-                          <tbody>
-                            {info.map(([k, v]) => (
-                              <tr key={k} className="border-b last:border-0">
-                                <th className="py-3 text-left font-medium text-slate-500">
-                                  {k}
-                                </th>
-                                <td className="py-3 text-right font-semibold">
-                                  {v}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </details>
-                    ) : (
-                      <div className="py-4">
-                        <h3 className="font-bold">পণ্যের তথ্য</h3>
-                        <table className="mt-2 w-full text-sm">
-                          <tbody>
-                            {info.map(([k, v]) => (
-                              <tr key={k} className="border-b last:border-0">
-                                <th className="py-3 text-left font-medium text-slate-500">
-                                  {k}
-                                </th>
-                                <td className="py-3 text-right font-semibold">
-                                  {v}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ))}
-                </div>
-              </section>
             )}
             <ProductRecommendationSections
               productId={p.id}

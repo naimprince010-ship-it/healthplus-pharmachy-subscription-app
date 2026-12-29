@@ -25,9 +25,26 @@ export function ProductMobileHeader({
       >
         <ArrowLeft />
       </button>
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold">
-        {category}
-      </span>
+      <Link
+        href="/"
+        className="flex min-w-0 flex-1 items-center gap-2 text-purchase-hover"
+      >
+        <span
+          aria-hidden
+          className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-purchase text-lg font-bold text-white"
+        >
+          H
+        </span>
+        <span className="text-xl font-bold tracking-tight">
+          Halalzi
+          <span className="hidden text-sm font-medium min-[350px]:inline">
+            .com
+          </span>
+        </span>
+        <span className="ml-2 hidden truncate border-l border-store-line pl-3 text-sm font-medium text-slate-600 min-[420px]:block">
+          {category}
+        </span>
+      </Link>
       <Link
         href="/search"
         className="flex h-11 w-11 items-center justify-center"

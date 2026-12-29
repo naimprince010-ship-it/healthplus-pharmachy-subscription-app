@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { detailedCopySchema, type detailedSourceHash } from '@/lib/catalog-content'
 import { getOpenAIClient, defaultModel } from '@/lib/openai'
 import { proposeAliases, type AutomatedCopy } from './catalog-automation-copy'
+import { labelAttributes, reviewedLabel, splitSkinLabel } from '@/lib/product-label-facts'
+import { getPilotProductSeo } from '@/lib/pilot-product-seo'
 
 type Source = Parameters<typeof detailedSourceHash>[0]
 const forms: Record<string, string> = {
@@ -56,27 +58,46 @@ export function publicationChoices(p: Source, existing: string[]) {
   const amount = pack ? localize(pack[1]) + ' ' + units[pack[2].toLowerCase()] : ''
   const localized = identity.replace(glossary, word => bengali[word.toLowerCase()])
   const bn = localize(localized.replace(packPattern, () => amount))
-  const form = Object.keys(forms).find(key => new RegExp('\\b' + key + '\\b', 'i').test(name))
+  const form = Object.keys(forms).find(key => new RegExp('\\b' + key + '\\b', 'i').test(name.replace(/\b(?:oil[- ]free|powder(?= brush))\b/gi, '')))
   const kind = form && forms[form]
+  const shortName = amount && pack && name.endsWith(pack[0]) ? name.slice(0, -pack[0].length).trim() : name
+  if (shortName.length < 3) return null
+  const reviewed = reviewedLabel(p)
+  const { title: displayName, label: skin } = splitSkinLabel(shortName)
+  const attributes = labelAttributes(shortName)
   const features = [
+    ...(reviewed?.features ?? []),
+    !reviewed && skin && 'ত্বকের ধরন — ' + skin,
+    ...attributes,
     kind && 'ধরন — ' + kind,
     verifiedBrand && 'ব্র্যান্ড — ' + verifiedBrand,
     variant && 'ভ্যারিয়েন্ট — ' + variant,
     amount && 'পরিমাণ — ' + amount,
   ].filter(Boolean).join('\n')
   if (!features) return null
-  const shortName = amount && pack && name.endsWith(pack[0]) ? name.slice(0, -pack[0].length).trim() : name
-  if (shortName.length < 3) return null
-  const named = shortName.replace(glossary, word => bengali[word.toLowerCase()])
-  const translated = named !== shortName && /[\u0980-\u09ff]/.test(named)
-  const summary = amount ? `${shortName}-এর এই প্যাকে রয়েছে ${amount}।`
-    : `${name} পণ্যটির ${variant ? 'ভ্যারিয়েন্ট ' + variant : 'ব্র্যান্ড ' + verifiedBrand}।`
-  const variation = variant && amount ? ' এই প্যাকের ভ্যারিয়েন্ট ' + variant + '।' : ''
-  const descriptions = [
-    summary + variation,
-    translated && amount ? `${localize(named)} (${shortName})। এই প্যাকের পরিমাণ ${amount}।${variation}`
-      : kind ? `${identity} একটি ${kind}।${amount ? ' প্যাকের পরিমাণ ' + amount + '।' : ''}` : summary,
+  // Keep ingredient and usage claims tied to a verified listing. Otherwise
+  // select short label facts, never turn an ingredient name into a benefit.
+  const spf = attributes.find(fact => fact.startsWith('SPF '))
+  const properties = attributes.filter(fact => fact !== spf)
+  const facts = [
+    properties.length > 0 && 'ফর্মুলাটি ' + properties.join(' ও ') + '।',
+    spf && 'লেবেলে ' + spf + ' উল্লেখ আছে।',
+    variant && 'ভ্যারিয়েন্ট ' + variant + '।',
+  ].filter(Boolean).join(' ')
+  const packText = amount ? 'প্যাকের সাইজ ' + amount + '।' : ''
+  const lead = skin ? displayName + ' ' + skin + ' তৈরি।'
+    : kind ? shortName + ' একটি ' + kind + '।'
+    : !amount && !variant ? shortName + ' পণ্যটির ব্র্যান্ড ' + verifiedBrand + '।' : shortName + '।'
+  const pilot = getPilotProductSeo(p.slug, p.supplierSku)
+  const verified = pilot?.source && pilot.size && pack && verifiedBrand && !variant &&
+    compact(pilot.size) === compact(pack[0]) && compact(pilot.description).startsWith(compact(shortName))
+    ? pilot.verifiedDetails : undefined
+  const summaries = [
+    [lead, facts, packText].filter(Boolean).join(' '),
+    [amount ? displayName + ' (' + amount + ')' + (skin ? ' ' + skin : '') + '।' : lead, facts].filter(Boolean).join(' '),
   ]
+  const descriptions = reviewed ? [reviewed.summary, reviewed.summary + ' ' + reviewed.usage]
+    : verified ? summaries.map(summary => summary + ' ' + verified) : summaries
   const specs = ['পণ্যের নাম — ' + name, variant && 'ভ্যারিয়েন্ট — ' + variant, amount && 'প্যাক — ' + amount]
     .filter(Boolean).join('\n')
   const aliases = proposeAliases(p, existing, [identity, localized, bn, localize(identity.replace(packPattern, () => amount)),
@@ -86,10 +107,12 @@ export function publicationChoices(p: Source, existing: string[]) {
   ])
   const keywords = [...new Set([identity, bn, identity + ' price in Bangladesh', identity + ' দাম'])].filter(s => !s.includes(','))
   if (!keywords.length) keywords.push(identity.replaceAll(',', ' '))
+  const detail = reviewed?.summary || [skin && skin + '।', facts].filter(Boolean).join(' ')
+  const meta = [detail, 'Halalzi-তে দাম ও স্টক দেখুন।'].reduce(
+    (text, line) => line && text.length + line.length < 160 ? text + ' ' + line : text, identity + '।')
   return { descriptions, features, specs, keywords, aliases,
     title: identity.length <= 50 ? identity + ' | Halalzi' : identity,
-    meta: identity.length <= 98 ? `${identity} এর দাম ও স্টকের তথ্য দেখুন। Halalzi থেকে অনলাইনে অর্ডার করুন।`
-      : `${identity} এর দাম দেখুন।` }
+    meta }
 }
 
 const plan = z.object({

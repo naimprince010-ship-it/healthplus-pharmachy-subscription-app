@@ -2,7 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MessageCircle, Minus, Plus, ShoppingCart, Truck } from "lucide-react";
+import {
+  ArrowRight,
+  Banknote,
+  Minus,
+  Plus,
+  ShoppingCart,
+  Truck,
+} from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { getEffectivePrices } from "@/lib/pricing";
 import { trackAddToCart } from "@/lib/trackEvent";
@@ -37,19 +44,26 @@ type Props = {
   campaignEnd: string | null;
   variants: Variant[];
   freeDeliveryThreshold: number | null;
-  whatsappNumber: string;
+  display: {
+    brand: string;
+    title: string;
+    size: string;
+    label: string;
+    intro: string;
+  };
 };
 const money = (n: number) =>
-  `৳${Number.isInteger(n) ? n : n.toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}`;
+  "৳" + n.toLocaleString("bn-BD", { maximumFractionDigits: 2 });
 
 export function ProductPurchasePanel(p: Props) {
   const router = useRouter();
   const { addItem, openDrawer, total, items } = useCart();
-  const [qty, setQty] = useState(1);
-  const first = p.variants.find((v) => v.isDefault && v.stockQuantity > 0)
-    ?? p.variants.find((v) => v.stockQuantity > 0)
-    ?? p.variants.find((v) => v.isDefault)
-    ?? p.variants[0];
+  const [requestedQty, setQty] = useState(1);
+  const first =
+    p.variants.find((v) => v.isDefault && v.stockQuantity > 0) ??
+    p.variants.find((v) => v.stockQuantity > 0) ??
+    p.variants.find((v) => v.isDefault) ??
+    p.variants[0];
   const [variantId, setVariantId] = useState(first?.id ?? null);
   const variant = p.variants.find((v) => v.id === variantId) ?? first;
   const base = useMemo(
@@ -73,29 +87,34 @@ export function ProductPurchasePanel(p: Props) {
   const discount = variant?.discountPercentage ?? base.discountPercent;
   const stock = variant?.stockQuantity ?? p.stockQuantity;
   const out = stock <= 0;
-  const cartLine = items.find((item) =>
-    item.productId === p.productId &&
-    (variant ? item.variantId === variant.id : !item.variantId)
+  const cartLine = items.find(
+    (item) =>
+      item.productId === p.productId &&
+      (variant ? item.variantId === variant.id : !item.variantId),
   );
   const availableToAdd = Math.max(0, stock - (cartLine?.quantity ?? 0));
+  const qty = Math.max(1, Math.min(requestedQty, availableToAdd));
   const add = (checkout = false) => {
     if (out || qty > availableToAdd) return;
-    addItem({
-      id: variant ? `${p.productId}-${variant.id}` : p.productId,
-      productId: p.productId,
-      variantId: variant?.id,
-      variantLabel: variant?.variantName,
-      name: variant ? `${p.name} — ${variant.variantName}` : p.name,
-      price,
-      quantity: qty,
-      image: p.imageUrl ?? undefined,
-      type: "PRODUCT",
-      category: p.category,
-      mrp: effectiveMrp,
-      slug: p.slug,
-      unitLabelBn: variant?.unitLabel,
-      stockQuantity: stock,
-    }, { silent: checkout });
+    addItem(
+      {
+        id: variant ? `${p.productId}-${variant.id}` : p.productId,
+        productId: p.productId,
+        variantId: variant?.id,
+        variantLabel: variant?.variantName,
+        name: variant ? `${p.name} — ${variant.variantName}` : p.name,
+        price,
+        quantity: qty,
+        image: p.imageUrl ?? undefined,
+        type: "PRODUCT",
+        category: p.category,
+        mrp: effectiveMrp,
+        slug: p.slug,
+        unitLabelBn: variant?.unitLabel,
+        stockQuantity: stock,
+      },
+      { silent: checkout },
+    );
     trackAddToCart(
       {
         item_id: p.productId,
@@ -117,148 +136,172 @@ export function ProductPurchasePanel(p: Props) {
       openDrawer();
     }
   };
-  const remaining = p.freeDeliveryThreshold
-    ? Math.max(0, p.freeDeliveryThreshold - total)
-    : 0;
-  const progress = p.freeDeliveryThreshold
-    ? Math.min(100, (total / p.freeDeliveryThreshold) * 100)
-    : 0;
-  const wa = p.whatsappNumber.replace(/\D/g, "");
-  const message = encodeURIComponent(
-    `${p.name}\nhttps://halalzi.com/products/${p.slug}`,
-  );
+  const disabled = out || availableToAdd < qty;
+  const size = variant?.sizeLabel || p.display.size;
+  const threshold = p.freeDeliveryThreshold ?? 0;
+  const qualifies = total + (disabled ? 0 : qty * price) >= threshold;
   return (
-    <div className="space-y-5">
-      <div>
-        <div className="flex flex-wrap items-center gap-3">
-          <strong className="text-3xl text-[#0B4F4A]">{money(price)}</strong>
-          {discount > 0 && effectiveMrp > price && (
-            <>
-              <span className="text-sm text-slate-500 line-through">
-                {money(effectiveMrp)}
-              </span>
-              <span className="rounded-md bg-offer px-2 py-1 text-xs font-bold text-white">
-                -{Math.round(discount)}%
-              </span>
-            </>
-          )}
-        </div>
-        {stock > 0 && stock <= 5 && (
-          <p className="mt-2 text-sm font-semibold text-red-700">
-            মাত্র {stock}টি বাকি
-          </p>
-        )}
-        {out && <p className="mt-2 font-bold text-red-700">স্টক শেষ</p>}
-      </div>
-      {p.variants.length > 0 && (
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold text-slate-700">
-            ভেরিয়েন্ট
-          </legend>
-          <div className="flex flex-wrap gap-2">
-            {p.variants.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                disabled={v.stockQuantity <= 0}
-                onClick={() => {
-                  setVariantId(v.id);
-                  setQty(1);
-                }}
-                className={`min-h-11 rounded-xl border px-4 text-sm font-semibold disabled:opacity-40 ${v.id === variant?.id ? "border-teal-700 bg-teal-50 text-teal-900" : "border-slate-200 bg-white"}`}
-              >
-                {v.variantName} · {money(v.sellingPrice)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      {!out && (
-        <div>
-        <div className="flex h-12 w-36 items-center rounded-xl border border-slate-200">
-          <button
-            type="button"
-            onClick={() => setQty((q) => Math.max(1, q - 1))}
-            className="flex h-11 w-11 items-center justify-center"
-            aria-label="পরিমাণ কমান"
-            disabled={qty <= 1}
-          >
-            <Minus className="h-4 w-4" />
-          </button>
-          <span className="flex-1 text-center font-bold">{qty}</span>
-          <button
-            type="button"
-            onClick={() => setQty((q) => Math.min(stock - (cartLine?.quantity ?? 0), q + 1))}
-            className="flex h-11 w-11 items-center justify-center"
-            aria-label="পরিমাণ বাড়ান"
-            disabled={qty >= Math.max(0, stock - (cartLine?.quantity ?? 0))}
-          >
-            <Plus className="h-4 w-4" />
-          </button>
-        </div>
-        {availableToAdd <= 0 && (
-          <p className="mt-2 text-sm font-semibold text-red-700">
-            সর্বোচ্চ স্টক ইতিমধ্যে কার্টে আছে
-          </p>
-        )}
-        {availableToAdd > 0 && qty >= availableToAdd && (
-          <p className="mt-2 text-sm font-semibold text-red-700">
-            {availableToAdd}টির বেশি নেওয়া যাবে না
-          </p>
-        )}
-        </div>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <button
-          type="button"
-          disabled={out || availableToAdd <= 0 || qty > availableToAdd}
-          onClick={() => add()}
-          className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-purchase enabled:hover:bg-purchase-hover px-5 font-bold text-white disabled:bg-purchase-soft disabled:text-purchase-muted"
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 text-base font-bold text-purchase [overflow-wrap:anywhere] lg:text-lg">
+          {p.display.brand || p.category}
+        </p>
+        <span
+          role="status"
+          className={`flex shrink-0 items-center gap-1.5 text-sm font-semibold ${stock <= 5 ? "text-red-700" : "text-[#18734b]"}`}
         >
-          <ShoppingCart className="h-5 w-5" />
-          {out ? "স্টক শেষ" : "কার্টে যোগ করুন"}
-        </button>
-        <button
-          type="button"
-          disabled={out || availableToAdd <= 0 || qty > availableToAdd}
-          onClick={() => add(true)}
-          className="min-h-12 rounded-xl bg-offer enabled:hover:bg-orange-800 px-5 font-bold text-white disabled:bg-purchase-soft disabled:text-purchase-muted"
-        >
-          এখনই কিনুন
-        </button>
-      </div>
-      {wa && (
-        <a
-          href={`https://api.whatsapp.com/send?phone=${wa}&text=${message}`}
-          target="_blank"
-          rel="noreferrer"
-          className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-teal-700 font-bold text-teal-800"
-        >
-          <MessageCircle className="h-5 w-5" />
-          WhatsApp-এ অর্ডার
-        </a>
-      )}
-      {p.freeDeliveryThreshold && p.freeDeliveryThreshold > 0 && (
-        <div className="rounded-xl bg-teal-50 p-4">
-          <div className="flex items-center gap-2 text-sm font-semibold text-teal-900">
-            <Truck className="h-4 w-4" />
-            {remaining > 0
-              ? `আর ${money(Math.ceil(remaining))} কিনলেই ফ্রি ডেলিভারি`
-              : "ফ্রি ডেলিভারি পাচ্ছেন ✓"}
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-teal-100">
-            <div
-              className="h-full bg-teal-700"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2" aria-label="পেমেন্ট পদ্ধতি">
-        <span className="rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold">
-          ক্যাশ অন ডেলিভারি
+          <span className="size-1.5 rounded-full bg-current" />
+          {out
+            ? "স্টক শেষ"
+            : stock <= 5
+              ? "মাত্র " + stock.toLocaleString("bn-BD") + "টি বাকি"
+              : "স্টকে আছে"}
         </span>
       </div>
-    </div>
+      <h1
+        aria-label={p.name}
+        className="mt-1 text-[1.75rem] font-bold leading-[1.18] tracking-[-0.025em] text-[#142d30] [overflow-wrap:anywhere] lg:text-4xl"
+      >
+        {p.display.title}
+      </h1>
+      {(size || p.display.label) && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px] text-[#425c60] lg:text-base">
+          {p.display.label && <span>{p.display.label}</span>}
+          {size && (
+            <span className="rounded-md bg-[#edf7f5] px-2.5 py-1 text-sm font-semibold text-purchase">
+              {size}
+            </span>
+          )}
+        </div>
+      )}
+      {p.display.intro && (
+        <p className="mt-2.5 text-[15px] leading-relaxed text-[#425c60] [overflow-wrap:anywhere] lg:mt-4 lg:text-base">
+          {p.display.intro}
+        </p>
+      )}
+      <div className="mt-4 space-y-3 border-t border-store-line pt-3 lg:mt-6 lg:space-y-5 lg:pt-5">
+        {p.variants.length > 0 && (
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold text-slate-700">
+              ভেরিয়েন্ট
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {p.variants.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  aria-pressed={v.id === variant?.id}
+                  disabled={v.stockQuantity <= 0}
+                  onClick={() => {
+                    setVariantId(v.id);
+                    setQty(1);
+                  }}
+                  className={`min-h-11 rounded-xl border px-4 text-sm font-semibold disabled:opacity-40 ${v.id === variant?.id ? "border-teal-700 bg-teal-50 text-teal-900" : "border-slate-200 bg-white"}`}
+                >
+                  {v.variantName} · {money(v.sellingPrice)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="flex flex-wrap items-center gap-x-2.5 gap-y-1"
+            aria-live="polite"
+          >
+            <strong className="text-[28px] leading-tight text-[#142d30] lg:text-3xl">
+              {money(price)}
+            </strong>
+            {discount > 0 && effectiveMrp > price && (
+              <>
+                <del className="text-sm text-slate-600">
+                  {money(effectiveMrp)}
+                </del>
+                <span className="rounded-md bg-offer px-2 py-1 text-xs font-bold text-white">
+                  -{Math.round(discount)}%
+                </span>
+              </>
+            )}
+          </div>
+          {!out && (
+            <div className="flex items-center rounded-xl border border-store-line">
+              <button
+                type="button"
+                onClick={() => setQty(qty - 1)}
+                disabled={qty <= 1}
+                className="grid size-11 place-items-center disabled:opacity-40"
+                aria-label="পরিমাণ কমান"
+              >
+                <Minus className="size-4" />
+              </button>
+              <output
+                className="min-w-6 text-center font-bold"
+                aria-label="পরিমাণ"
+              >
+                {qty.toLocaleString("bn-BD")}
+              </output>
+              <button
+                type="button"
+                onClick={() => setQty(qty + 1)}
+                disabled={qty >= availableToAdd}
+                className="grid size-11 place-items-center disabled:opacity-40"
+                aria-label="পরিমাণ বাড়ান"
+              >
+                <Plus className="size-4" />
+              </button>
+            </div>
+          )}
+        </div>
+        {!out && availableToAdd <= qty && (
+          <p className="text-sm font-semibold text-red-700" role="status">
+            {availableToAdd
+              ? availableToAdd.toLocaleString("bn-BD") +
+                "টির বেশি নেওয়া যাবে না"
+              : "সর্বোচ্চ স্টক ইতিমধ্যে কার্টে আছে"}
+          </p>
+        )}
+        {qty > 1 && (
+          <p
+            className="text-right font-semibold text-purchase"
+            aria-live="polite"
+          >
+            মোট {money(price * qty)}
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => add()}
+            className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-xl border border-purchase px-1 text-sm font-semibold text-purchase enabled:hover:bg-teal-50 disabled:border-store-line disabled:text-purchase-muted min-[360px]:text-[15px] lg:text-base"
+          >
+            <ShoppingCart className="size-[18px] shrink-0" aria-hidden />
+            {out ? "স্টক শেষ" : "কার্টে যোগ করুন"}
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => add(true)}
+            className="flex min-h-[50px] items-center justify-center gap-2 rounded-xl bg-purchase px-1 text-[15px] font-bold text-white enabled:hover:bg-purchase-hover disabled:bg-purchase-soft disabled:text-purchase-muted lg:text-base"
+          >
+            এখনই কিনুন <ArrowRight className="size-[18px]" aria-hidden />
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-[#425c60]">
+          {threshold > 0 && (
+            <span className="inline-flex items-center gap-1.5">
+              <Truck className="size-[18px] text-purchase" aria-hidden />
+              {qualifies
+                ? "ফ্রি ডেলিভারি"
+                : money(threshold) + " থেকে ফ্রি ডেলিভারি"}
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1.5">
+            <Banknote className="size-[18px] text-purchase" aria-hidden />
+            ক্যাশ অন ডেলিভারি
+          </span>
+        </div>
+      </div>
+    </>
   );
 }
