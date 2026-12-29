@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ProductCard } from '@/components/ProductCard'
-import { collectionNames, collectionUrl, isCollection } from '@/lib/home-collections'
+import { collectionNames, collectionUrl, isCollection, skinCollectionUrl, skinTypes } from '@/lib/home-collections'
 import { getHomeCollection } from '@/lib/home-page-data'
 import { isGroceryShopEnabled } from '@/lib/site-features'
 import { Suspense } from 'react'
@@ -38,17 +38,20 @@ function ProductsDesktopSkeleton() {
 }
 
 export default async function ProductsPage({ searchParams }: {
-  searchParams: Promise<{ collection?: string; page?: string }>
+  searchParams: Promise<{ collection?: string; page?: string; skin?: string }>
 }) {
-  const { collection, page: param } = await searchParams
+  const { collection, page: param, skin: skinId } = await searchParams
   if (isCollection(collection) && (collection !== 'grocery' || isGroceryShopEnabled())) {
     const page = typeof param === 'string' && /^[1-9]\d{0,3}$/.test(param) ? Number(param) : 1
-    const { items, hasNext } = await getHomeCollection(collection, page)
-    const link = collectionUrl(collection)
+    const skin = collection === 'skincare' ? skinTypes.find(({ id }) => id === skinId) : undefined
+    const { items, hasNext } = await getHomeCollection(collection, page, skin)
+    const link = skin ? skinCollectionUrl(skin.id) : collectionUrl(collection)
     return (
       <section className="mx-auto max-w-6xl px-1 pt-4 pb-24 text-store-ink">
         <Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm text-purchase">← হোম</Link>
-        <h1 className="mb-4 text-2xl font-bold">{collectionNames[collection]}</h1>
+        <h1 className="mb-4 text-2xl font-bold">
+          {skin ? skin.label + ' ত্বকের জন্য পণ্য' : collectionNames[collection]}
+        </h1>
         {items.length ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {items.map((item, index) => (

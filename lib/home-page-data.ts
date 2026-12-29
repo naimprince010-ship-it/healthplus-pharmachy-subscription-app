@@ -1,4 +1,4 @@
-import { homeProductFilter, type Collection } from '@/lib/home-collections'
+import { homeProductFilter, skinProductFilter, skinTypes, type Collection, type SkinType } from '@/lib/home-collections'
 import { buildProductWhereClause } from '@/lib/homeSections'
 import { getEffectivePrices } from '@/lib/pricing'
 import { resolveCategoryIconKey, type CategoryIconKey } from '@/lib/category-icon-key'
@@ -59,7 +59,7 @@ function mapHomeProduct(product: Prisma.ProductGetPayload<{ select: typeof PRODU
 }
 
 /** The grid and its "see all" destination must use the same active category group. */
-export async function getHomeCollection(key: Collection, page: number) {
+export async function getHomeCollection(key: Collection, page: number, skin?: SkinType) {
   const { prisma } = await import('@/lib/prisma')
   const categories = await prisma.category.findMany({
     where: { isActive: true },
@@ -67,7 +67,9 @@ export async function getHomeCollection(key: Collection, page: number) {
   })
   const limit = 24
   const rows = await prisma.product.findMany({
-    where: homeProductFilter(categories, key === 'grocery' ? ['fresh', 'grocery'] : [key]),
+    where: key === 'skincare' && skin
+      ? skinProductFilter(categories, skin)
+      : homeProductFilter(categories, key === 'grocery' ? ['fresh', 'grocery'] : [key]),
     orderBy: [{ isFeatured: 'desc' }, { popularityScore: 'desc' }, { id: 'asc' }],
     skip: (page - 1) * limit,
     take: limit + 1,
@@ -77,13 +79,6 @@ export async function getHomeCollection(key: Collection, page: number) {
 }
 
 const BEST_SELLER_KEYS: CategoryIconKey[] = ['skincare', 'makeup', 'hair', 'fragrance']
-const SKIN_TYPES = [
-  { label: 'তৈলাক্ত', query: 'oily skin', terms: ['oily', 'oil control', 'sebum'] },
-  { label: 'শুষ্ক', query: 'dry skin', terms: ['dry skin', 'hydrating', 'moisturizing'] },
-  { label: 'মিশ্র', query: 'combination skin', terms: ['combination skin'] },
-  { label: 'সংবেদনশীল', query: 'sensitive skin', terms: ['sensitive', 'gentle', 'soothing'] },
-  { label: 'ব্রণপ্রবণ', query: 'acne', terms: ['acne', 'blemish', 'pimple'] },
-] as const
 
 /** Curated rows used by the beauty/grocery home. Every ranking is based on persisted data. */
 export async function getCuratedHomeData() {
@@ -138,17 +133,8 @@ export async function getCuratedHomeData() {
         orderBy: { name: 'asc' },
         take: 8,
       }),
-      Promise.all(SKIN_TYPES.map((skinType) => prisma.product.count({
-        where: {
-          isActive: true,
-          deletedAt: null,
-          type: 'GENERAL',
-          category: { isMedicineCategory: false },
-          OR: skinType.terms.flatMap((term) => [
-            { name: { contains: term, mode: 'insensitive' as const } },
-            { description: { contains: term, mode: 'insensitive' as const } },
-          ]),
-        },
+      Promise.all(skinTypes.map((skin) => prisma.product.count({
+        where: skinProductFilter(categories, skin),
       }))),
     ])
 
@@ -184,9 +170,8 @@ export async function getCuratedHomeData() {
       flashSale,
       flashSaleEndsAt: flashRaw[0]?.flashSaleEnd?.toISOString() ?? null,
       serverNow: now.toISOString(),
-      skinTypes: SKIN_TYPES.map((skinType, index) => ({ ...skinType, count: skinTypeCounts[index] }))
-        .filter((skinType) => skinType.count > 0)
-        .map(({ label, query, count }) => ({ label, query, count })),
+      skinTypes: skinTypes.map(({ id, label }, index) => ({ id, label, count: skinTypeCounts[index] }))
+        .filter((skin) => skin.count > 0),
       bestSellers,
       bestSellerTitle: hasReliableBestSellerRanking ? 'সবচেয়ে বেশি বিক্রি' as const : 'নতুন এসেছে' as const,
       grocery: isGroceryShopEnabled() ? choose(['grocery', 'fresh']) : [],

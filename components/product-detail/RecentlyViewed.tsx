@@ -47,16 +47,16 @@ export function RecentlyViewed({ current }: { current: Item }) {
           <Link
             key={item.id}
             href={`/products/${item.slug}`}
-            className="rounded-xl border bg-white p-3"
+            className="rounded-xl border border-product-line bg-white p-3 text-store-ink"
           >
-            <div className="relative mb-3 aspect-square overflow-hidden rounded-xl bg-slate-50">
+            <div className="relative mb-3 aspect-square bg-white">
               {item.imageUrl ? (
                 <Image
                   src={item.imageUrl}
                   alt=""
                   fill
                   sizes="160px"
-                  className="object-contain p-2"
+                  className="object-contain"
                 />
               ) : (
                 <div
@@ -70,7 +70,7 @@ export function RecentlyViewed({ current }: { current: Item }) {
             <p className="line-clamp-2 min-h-10 text-sm font-semibold">
               {item.name}
             </p>
-            <strong className="mt-2 block text-teal-900">৳{item.price}</strong>
+            <strong className="mt-2 block text-purchase">৳{item.price}</strong>
           </Link>
         ))}
       </div>
