@@ -104,12 +104,34 @@ describe('catalog automation', () => {
     expect(await runCatalogAutomation()).toBe('scheduled')
     expect(mock.generate).toHaveBeenCalledTimes(1)
     expect(mock.generate.mock.calls[0][1]).toMatchObject({ maxRetries: 0, timeout: 40000 })
+    const format = mock.generate.mock.calls[0][0].response_format
+    expect(format).toMatchObject({ type: 'json_schema', json_schema: { strict: true, schema: { additionalProperties: false } } })
+    expect(format.json_schema.schema.required.sort()).toEqual([...Object.keys(copy), 'searchAliases'].sort())
+    expect(Object.keys(format.json_schema.schema.properties).sort()).toEqual(format.json_schema.schema.required)
     expect(mock.generate.mock.calls[0][0].messages[1].content).not.toMatch(/purchasePrice|stockQuantity/)
     expect(mock.createDraft.mock.calls[0][0]).toMatchObject({ skipDuplicates: true,
       data: { sourceHash: 'auto:' + version, seoKeywords: 'Demo, Serum', description: copy.description } })
     expect(mock.settings.get(jobKey('sku'))).toMatchObject({ state: 'review', suggestions: [suggestion] })
     expect(mock.update).not.toHaveBeenCalled()
     expect(mock.settings.has(productAliasesKey('sku'))).toBe(false)
+  })
+  it('normalizes lists from product content models without an extra request', async () => {
+    await start()
+    mock.generate.mockResolvedValueOnce(response({ ...copy, keyFeatures: ['ফেসওয়াশ', '50ml'],
+      seoKeywords: ['Demo', 'Serum', 'demo'], searchAliases: [suggestion] }))
+    expect(await runCatalogAutomation()).toBe('review')
+    expect(mock.generate).toHaveBeenCalledTimes(1)
+    expect(mock.createDraft.mock.calls[0][0].data).toMatchObject({ keyFeatures: 'ফেসওয়াশ\n50ml', seoKeywords: 'Demo, Serum' })
+  })
+  it('rejects an incomplete listing and only reports the names of invalid fields', async () => {
+    await start()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      mock.generate.mockResolvedValueOnce(response({ ...copy, specSummary: '', searchAliases: [] }))
+      expect(await runCatalogAutomation()).toBe('invalid')
+      expect(warn).toHaveBeenCalledWith('Catalog draft rejected', { reason: 'invalid_fields', fields: ['specSummary'] })
+      expect(mock.createDraft).not.toHaveBeenCalled()
+    } finally { warn.mockRestore() }
   })
   it('retains metering through pause/resume and resets at midnight in Bangladesh', async () => {
     await start(1)
