@@ -7,7 +7,8 @@ import { useWishlist } from '@/contexts/WishlistContext'
 import { useSession } from 'next-auth/react'
 import { ArrowLeft, X, Heart, Minus, Plus, Clock, Lock, ChevronRight, Truck, ShoppingCart } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { trackEvent } from '@/lib/trackEvent'
 import { toast } from 'react-hot-toast'
 import { getStorefrontImageUrl } from '@/lib/image-url'
 
@@ -146,6 +147,18 @@ export default function CartPage() {
 
   // Gate content behind readiness check to avoid hydration mismatch
   const isReady = isInitialized && status !== 'loading'
+  const cartTracked = useRef(false)
+  useEffect(() => {
+    if (!isReady || cartTracked.current || !items.length) return
+    cartTracked.current = true
+    trackEvent('view_cart', {
+      currency: 'BDT', value: total,
+      items: items.map(item => ({
+        item_id: item.productId ?? item.medicineId ?? item.id, item_name: item.name,
+        price: item.price, quantity: item.quantity,
+      })),
+    })
+  }, [isReady, items, total])
   const checkoutHref = session ? '/checkout' : '/auth/signin?callbackUrl=/checkout'
 
   if (!isReady) {

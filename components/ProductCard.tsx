@@ -61,7 +61,7 @@ interface ProductCardComponentProps {
   imagePriority?: boolean;
   /** Use outline cart CTA — better visual balance on dense grids (e.g. search). */
   cartButtonVariant?: "solid" | "outline";
-  analyticsSource?: "similar" | "brand" | "recent";
+  analyticsSource?: "similar" | "brand" | "recent" | "delivery_offers";
 }
 
 export function ProductCard({

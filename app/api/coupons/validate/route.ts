@@ -19,6 +19,7 @@ const bodySchema = z.object({
         .object({
           medicineId: z.string().optional(),
           productId: z.string().optional(),
+          variantId: z.string().optional(),
           membershipPlanId: z.string().optional(),
           quantity: z.number().int().positive(),
         })

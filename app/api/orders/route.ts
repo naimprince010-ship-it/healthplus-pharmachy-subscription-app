@@ -312,7 +312,7 @@ export async function POST(request: NextRequest) {
                 const variant = item.variantId
                   ? product.variants.find((entry) => entry.id === item.variantId)
                   : null
-                const price = variant?.sellingPrice ?? product.sellingPrice
+                const price = variant?.sellingPrice ?? product.quotedUnitPrice
                 return {
                   productId: item.productId,
                   variantId: item.variantId,

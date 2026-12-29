@@ -33,7 +33,7 @@ interface AddToCartButtonProps {
   tabletsPerStrip?: number;
   /** Solid orange (default) or lighter outline — better for dense product grids. */
   variant?: "solid" | "outline";
-  analyticsSource?: "similar" | "brand" | "recent";
+  analyticsSource?: "similar" | "brand" | "recent" | "delivery_offers";
 }
 
 export function AddToCartButton({

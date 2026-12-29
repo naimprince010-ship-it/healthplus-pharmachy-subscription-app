@@ -1,16 +1,19 @@
 import type { Medicine, MembershipPlan, Product } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { flashAdjustedPrice, getEffectivePrices } from '@/lib/pricing'
 import { GROCERY_CATEGORY_SLUG, isGroceryShopEnabled, isMedicineShopEnabled } from '@/lib/site-features'
 
 export type OrderLineInput = {
   medicineId?: string
   productId?: string
   variantId?: string
+  price?: number
   membershipPlanId?: string
   quantity: number
 }
 
 type ProductWithCategory = Product & {
+  quotedUnitPrice: number
   category: { slug: string } | null
   variants: Array<{
     id: string
@@ -58,7 +61,7 @@ export async function getCheckoutPricingQuote(params: {
   )]
   const membershipPlanIds = membershipItems.map((item) => item.membershipPlanId!)
 
-  const [medicines, products, membershipPlans, membership] = await Promise.all([
+  const [medicines, catalogProducts, membershipPlans, membership] = await Promise.all([
     medicineIds.length > 0
       ? prisma.medicine.findMany({
           where: {
@@ -106,6 +109,13 @@ export async function getCheckoutPricingQuote(params: {
     }),
   ])
 
+  // Snapshot the server price once so the total and stored line agree across a sale boundary.
+  const products = catalogProducts.map(product => ({
+    ...product,
+    quotedUnitPrice: product.type === 'GENERAL' && !product.variants.length
+      ? flashAdjustedPrice(product)
+      : product.sellingPrice,
+  }))
   if (medicines.length !== medicineIds.length || products.length !== productIds.length) {
     return { ok: false, error: 'কিছু পণ্য পাওয়া যায়নি' }
   }
@@ -158,6 +168,20 @@ export async function getCheckoutPricingQuote(params: {
     return { ok: false, error: 'Invalid membership plan' }
   }
 
+  for (const item of regularItems) {
+    if (!item.productId || item.variantId || item.price == null) continue
+    const product = products.find(entry => entry.id === item.productId)
+    if (!product || product.type !== 'GENERAL' || product.variants.length) continue
+    // A flash change in either direction can change free delivery eligibility.
+    // The cart can veto a stale quote but cannot set the price.
+    const priceChanged = Math.round(product.quotedUnitPrice * 100) !== Math.round(item.price * 100)
+    // A completed sale may already have been removed from the catalog.
+    if (priceChanged && (product.isFlashSale || product.flashSalePrice != null ||
+        item.price < getEffectivePrices(product).price)) {
+      return { ok: false, status: 409, error: `${product.name} পণ্যের দাম বদলেছে। কার্ট থেকে সরিয়ে নতুন দাম দেখে আবার যোগ করুন।` }
+    }
+  }
+
   const regularSubtotal = regularItems.reduce((sum, item) => {
     if (item.medicineId) {
       const medicine = medicines.find((m) => m.id === item.medicineId)
@@ -172,7 +196,7 @@ export async function getCheckoutPricingQuote(params: {
         const variant = product.variants.find((entry) => entry.id === item.variantId)
         if (variant) return sum + variant.sellingPrice * item.quantity
       }
-      return sum + product.sellingPrice * item.quantity
+      return sum + product.quotedUnitPrice * item.quantity
     }
     return sum
   }, 0)
