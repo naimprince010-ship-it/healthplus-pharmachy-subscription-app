@@ -13,3 +13,4 @@ CREATE TABLE "MembershipPayment" (
 CREATE UNIQUE INDEX "MembershipPayment_transactionId_key" ON "MembershipPayment"("transactionId");
 CREATE INDEX "MembershipPayment_userId_createdAt_idx" ON "MembershipPayment"("userId", "createdAt");
 ALTER TABLE "MembershipPayment" ADD CONSTRAINT "MembershipPayment_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "MembershipPayment" ENABLE ROW LEVEL SECURITY;
