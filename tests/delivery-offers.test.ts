@@ -7,8 +7,10 @@ import { selectDeliveryOffers } from '@/lib/delivery-offers'
 import { getCheckoutPricingQuote } from '@/lib/order-pricing-quote'
 
 const lookup = vi.hoisted(() => vi.fn())
+const membershipLookup = vi.hoisted(() => vi.fn<(query: unknown) => Promise<{ id: string } | null>>().mockResolvedValue(null))
+
 vi.mock('@/lib/prisma', () => ({
-  prisma: { product: { findMany: lookup }, userMembership: { findFirst: async () => null } },
+  prisma: { product: { findMany: lookup }, userMembership: { findFirst: membershipLookup } },
 }))
 
 const cream = {
@@ -130,5 +132,37 @@ describe('Offer price at checkout', () => {
     expect(await quote(750, 'unknown')).toMatchObject({ ok: false, status: 409 })
     lookup.mockResolvedValue([{ ...cream, stockQuantity: 1 }])
     expect(await quote(440)).toMatchObject({ ok: false, status: 409 })
+  })
+})
+
+describe('Monthly delivery membership', () => {
+  it('waives delivery only when every item is full-priced and the membership is active', async () => {
+    const regular = {
+      ...cream, id: 'regular', sellingPrice: 500, mrp: 500, isFlashSale: false,
+      flashSalePrice: null, discountPercentage: null,
+    }
+    lookup.mockResolvedValue([regular])
+    const fullPriceOrder = { userId: 'shopper', items: [{ productId: 'regular', quantity: 1 }] }
+    expect(await getCheckoutPricingQuote(fullPriceOrder)).toMatchObject({ ok: true, membershipFreeDelivery: false })
+    membershipLookup.mockImplementation(async (query) => {
+      const where = (query as { where?: { plan?: { name?: unknown } } }).where
+      return where?.plan?.name === 'Halalzi Monthly Delivery' ? { id: 'active' } : null
+    })
+    try {
+      expect(await getCheckoutPricingQuote(fullPriceOrder)).toMatchObject({ ok: true, membershipFreeDelivery: true })
+      lookup.mockResolvedValue([regular, cream])
+      expect(await getCheckoutPricingQuote({
+        userId: 'shopper',
+        items: [...fullPriceOrder.items, { productId: 'cream', quantity: 1 }],
+      })).toMatchObject({ ok: true, membershipFreeDelivery: false })
+      lookup.mockResolvedValue([{
+        ...regular, variants: [{ id: 'shade', stockQuantity: 2, inStock: true, sellingPrice: 400, mrp: 500 }],
+      }])
+      expect(await getCheckoutPricingQuote({
+        userId: 'shopper', items: [{ productId: 'regular', variantId: 'shade', quantity: 1 }],
+      })).toMatchObject({ ok: true, membershipFreeDelivery: false })
+    } finally {
+      membershipLookup.mockResolvedValue(null)
+    }
   })
 })

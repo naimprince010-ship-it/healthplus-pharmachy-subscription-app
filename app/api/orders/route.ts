@@ -140,6 +140,7 @@ export async function POST(request: NextRequest) {
       products,
       subtotal,
       membershipDiscount,
+      membershipFreeDelivery,
       eligibleForCoupon,
       activeMembership,
     } = quote
@@ -147,7 +148,8 @@ export async function POST(request: NextRequest) {
     const cartSettings = await prisma.cartPageSettings.findFirst()
     const freeDeliveryThreshold = cartSettings?.freeDeliveryThreshold ?? null
     const qualifiesForFreeDelivery =
-      freeDeliveryThreshold !== null && freeDeliveryThreshold > 0 && subtotal >= freeDeliveryThreshold
+      membershipFreeDelivery ||
+      (freeDeliveryThreshold !== null && freeDeliveryThreshold > 0 && subtotal >= freeDeliveryThreshold)
     const deliveryCharge = qualifiesForFreeDelivery
       ? 0
       : resolveDeliveryChargeForZone(address.zone)
