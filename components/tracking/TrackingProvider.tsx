@@ -5,6 +5,14 @@ import CookieBanner from './CookieBanner'
 export default async function TrackingProvider() {
   const { fbPixel, tiktokPixel, gtm, ga4, gdpr } = await getAllTrackingSettingsServer()
 
+  const consentSettings = ga4.enabled
+    ? {
+      ...gdpr,
+      cookieBannerEnabled: true,
+      requireConsentForTracking: true,
+      cookieBannerText: 'আপনার সম্মতিতে Halalzi সাইট ব্যবহার ও কেনাকাটার তথ্য মাপে।',
+    } : gdpr
+
   return (
     <>
       <TrackingScripts
@@ -14,7 +22,7 @@ export default async function TrackingProvider() {
         ga4={ga4}
         gdpr={gdpr}
       />
-      <CookieBanner settings={gdpr} />
+      <CookieBanner settings={consentSettings} />
     </>
   )
 }

@@ -11,6 +11,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { resolveGA4Settings } from '@/lib/settings/ga4'
+import type { GA4Settings } from '@/lib/admin/settings'
 import { prisma } from '@/lib/prisma'
 import { requireAdmin } from '@/lib/requireAdmin'
 import { getDefaultValueForKey, isValidSettingsKey } from '@/lib/settings-config'
@@ -45,6 +47,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       where: { key },
     })
 
+    if (key === 'ga4') {
+      return NextResponse.json(resolveGA4Settings(setting?.value as Partial<GA4Settings> | undefined))
+    }
     if (setting) {
       return NextResponse.json(setting.value)
     }
@@ -79,6 +84,10 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
   try {
     const body = await request.json()
+    // Store the effective ID with an explicit off choice so it stays off after rollout.
+    if (key === 'ga4' && body?.enabled === false && !body.measurementId) {
+      body.measurementId = resolveGA4Settings().measurementId
+    }
 
     const setting = await prisma.setting.upsert({
       where: { key },
