@@ -71,10 +71,8 @@ export default function TrackingScripts({
   const directId = shouldInject && ga4.enabled && /^G-[A-Z0-9]{6,20}$/.test(ga4.measurementId)
     ? ga4.measurementId : ''
   useLayoutEffect(() => {
-    const choice = getCookieConsent()
-    const allowed = choice !== 'declined' && (!gdpr.requireConsentForTracking || choice === 'accepted')
-    configureStorefrontGA4(allowed ? directId : '')
-  }, [consent, directId, gdpr.requireConsentForTracking, pathname])
+    configureStorefrontGA4(hasConsent ? directId : '')
+  }, [hasConsent, directId, pathname])
 
   if (!mounted || !shouldInject) {
     return null
@@ -110,7 +108,7 @@ export default function TrackingScripts({
       )}
 
       {/* Google Analytics 4 */}
-      {shouldLoadTracking && consent !== 'declined' && directId && (
+      {hasConsent && directId && (
         <Script
           id="ga4-script"
           strategy="afterInteractive"

@@ -1,3 +1,4 @@
+import { resolveGA4Settings } from '@/lib/settings/ga4'
 /**
  * Server-side Settings Helpers
  * 
@@ -231,13 +232,7 @@ export async function getGA4SettingsServer(): Promise<GA4Settings> {
     const setting = await prisma.setting.findUnique({
       where: { key: 'ga4' },
     })
-    if (!setting) {
-      return DEFAULT_GA4_SETTINGS
-    }
-    return {
-      ...DEFAULT_GA4_SETTINGS,
-      ...(setting.value as Partial<GA4Settings>),
-    }
+    return resolveGA4Settings(setting?.value as Partial<GA4Settings> | undefined)
   } catch (error) {
     console.error('[Settings] Failed to fetch GA4 settings:', error)
     return DEFAULT_GA4_SETTINGS
