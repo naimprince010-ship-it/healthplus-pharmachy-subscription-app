@@ -4,11 +4,12 @@ import { HomeScreenOption } from '@/components/InstallPrompt'
 import { useEffect, useState } from 'react'
 import { useSession, signOut } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { ShoppingBag, Package, CreditCard, Heart, Camera, ChevronRight, LogOut, User, PackageX, MapPin } from 'lucide-react'
+import { ShoppingBag, Package, CreditCard, Heart, Camera, ChevronRight, LogOut, User, PackageX } from 'lucide-react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useCart } from '@/contexts/CartContext'
 import { PrescriptionUploadModal } from '@/components/PrescriptionUploadModal'
+import SavedAddresses from './SavedAddresses'
 import { getStorefrontImageUrl } from '@/lib/image-url'
 
 const mobileStatuses: Record<string, string> = {
@@ -18,14 +19,6 @@ const mobileStatuses: Record<string, string> = {
   SHIPPED: 'পথে আছে',
   DELIVERED: 'ডেলিভারি হয়েছে',
   CANCELLED: 'বাতিল হয়েছে',
-}
-
-interface SavedAddress {
-  id: string
-  fullName: string
-  addressLine1: string
-  addressLine2: string | null
-  city: string
 }
 
 interface Order {
@@ -182,20 +175,6 @@ export default function DashboardPageClient() {
   const { data: session, status } = useSession()
   const router = useRouter()
   const { addItem } = useCart()
-  const [addresses, setAddresses] = useState<SavedAddress[] | 'loading' | 'error' | null>(null)
-  async function loadAddresses() {
-    if (addresses === 'loading' || Array.isArray(addresses)) return
-    setAddresses('loading')
-    try {
-      const response = await fetch('/api/user/addresses', { cache: 'no-store' })
-      if (!response.ok) throw new Error('Unable to load saved addresses')
-      const data = await response.json()
-      setAddresses(data.addresses)
-    } catch {
-      setAddresses('error')
-    }
-  }
-
   const [orders, setOrders] = useState<Order[]>([])
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
   const [membership, setMembership] = useState<Membership | null>(null)
@@ -411,6 +390,10 @@ export default function DashboardPageClient() {
               </div>
             </div>
           )}
+
+          <div className="mb-6 rounded-xl border border-[#dae4de] bg-white text-[#173d39]">
+            <SavedAddresses />
+          </div>
 
           {/* Recent Orders Section */}
           <div className="mb-8">
@@ -657,28 +640,7 @@ export default function DashboardPageClient() {
           <section className="mb-6">
             <h2 className="mb-2 text-lg font-semibold text-[#173d39]">অ্যাকাউন্ট সেটিংস</h2>
             <div className="divide-y divide-[#e5ebe7] rounded-2xl border border-[#dae4de] bg-white text-[#173d39]">
-              <details onToggle={(event) => { if (event.currentTarget.open) void loadAddresses() }}>
-                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-3 font-medium [&::-webkit-details-marker]:hidden">
-                  <MapPin aria-hidden="true" className="size-5 text-[#11544e]" />
-                  <span className="flex-1">সংরক্ষিত ঠিকানা</span>
-                  <ChevronRight aria-hidden="true" className="size-4 text-[#526561]" />
-                </summary>
-                <div className="space-y-2 px-4 pb-4 text-sm text-[#526561]" aria-live="polite">
-                  {addresses === 'loading' && <p>ঠিকানা লোড হচ্ছে…</p>}
-                  {addresses === 'error' && (
-                    <button type="button" onClick={loadAddresses} className="min-h-11 font-semibold text-[#11544e]">
-                      ঠিকানা লোড হয়নি। আবার চেষ্টা করুন
-                    </button>
-                  )}
-                  {Array.isArray(addresses) && addresses.length === 0 && <p>এখনও কোনো ঠিকানা সংরক্ষিত নেই।</p>}
-                  {Array.isArray(addresses) && addresses.map((address) => (
-                    <div key={address.id} className="break-words rounded-xl bg-[#faf7ef] p-3">
-                      <p className="font-semibold text-[#173d39]">{address.fullName}</p>
-                      <p>{[address.addressLine1, address.addressLine2, address.city].filter(Boolean).join(', ')}</p>
-                    </div>
-                  ))}
-                </div>
-              </details>
+              <SavedAddresses />
               {settings.showWishlistCard && (
                 <Link href="/dashboard/wishlist" className="flex min-h-12 items-center gap-3 px-4 py-3 font-medium">
                   <Heart aria-hidden="true" className="size-5 text-[#11544e]" />

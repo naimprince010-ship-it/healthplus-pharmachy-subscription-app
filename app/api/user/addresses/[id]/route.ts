@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import { z } from 'zod'
 import { isDeliveryAddressPart } from '@/lib/delivery-address'
 import { auth } from '@/lib/auth'
@@ -19,14 +20,6 @@ const patchBody = z
   })
   .refine((obj) => Object.keys(obj).length > 0, { message: 'No fields to update' })
 
-async function ensureOwnAddress(userId: string, id: string) {
-  const addr = await prisma.address.findFirst({
-    where: { id, userId, hiddenFromCheckout: false },
-    include: { zone: { select: { id: true, name: true } } },
-  })
-  return addr
-}
-
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -37,11 +30,6 @@ export async function PATCH(
   }
 
   const { id } = await context.params
-  const existing = await ensureOwnAddress(session.user.id, id)
-  if (!existing) {
-    return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  }
-
   const json = await request.json().catch(() => null)
   const parsed = patchBody.safeParse(json)
   if (!parsed.success) {
@@ -51,36 +39,48 @@ export async function PATCH(
     )
   }
 
-  const data = parsed.data
-  if (data.zoneId) {
-    const zone = await prisma.zone.findUnique({ where: { id: data.zoneId } })
-    if (!zone) {
-      return NextResponse.json({ error: 'Invalid zone' }, { status: 400 })
+  const { isDefault, ...fields } = parsed.data
+  const userId = session.user.id
+  if (fields.zoneId && !(await prisma.zone.findFirst({ where: { id: fields.zoneId, isActive: true } }))) {
+    return NextResponse.json({ error: 'Invalid zone' }, { status: 400 })
+  }
+
+  try {
+    const address = await prisma.$transaction(async (tx) => {
+      const existing = await tx.address.findFirst({ where: { id, userId, hiddenFromCheckout: false } })
+      if (!existing) return null
+
+      if (isDefault) {
+        await tx.address.updateMany({ where: { userId, isDefault: true, NOT: { id } }, data: { isDefault: false } })
+      }
+
+      const include = { zone: { select: { id: true, name: true } } } as const
+      const edited = Object.entries(fields).some(([key, value]) => existing[key as keyof typeof fields] !== value)
+      if (!edited) {
+        return tx.address.update({ where: { id }, data: { isDefault }, include })
+      }
+
+      // Orders reference this row, so keep its delivery fields intact.
+      await tx.address.update({ where: { id }, data: { hiddenFromCheckout: true, isDefault: false } })
+      const { fullName, phone, addressLine1, addressLine2, city, zoneId } = existing
+      return tx.address.create({
+        data: {
+          userId, fullName, phone, addressLine1, addressLine2, city, zoneId,
+          ...fields,
+          isDefault: isDefault ?? existing.isDefault,
+        },
+        include,
+      })
+    }, { isolationLevel: 'Serializable' })
+
+    if (!address) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    return NextResponse.json({ address })
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+      return NextResponse.json({ error: 'ঠিকানা বদলেছে। আবার চেষ্টা করুন।' }, { status: 409 })
     }
+    throw error
   }
-
-  if (data.isDefault === true) {
-    await prisma.address.updateMany({
-      where: { userId: session.user.id, NOT: { id } },
-      data: { isDefault: false },
-    })
-  }
-
-  const address = await prisma.address.update({
-    where: { id },
-    data: {
-      ...(data.fullName != null ? { fullName: data.fullName } : {}),
-      ...(data.phone != null ? { phone: data.phone } : {}),
-      ...(data.addressLine1 != null ? { addressLine1: data.addressLine1 } : {}),
-      ...(data.addressLine2 !== undefined ? { addressLine2: data.addressLine2 } : {}),
-      ...(data.city != null ? { city: data.city } : {}),
-      ...(data.zoneId != null ? { zoneId: data.zoneId } : {}),
-      ...(data.isDefault !== undefined ? { isDefault: data.isDefault } : {}),
-    },
-    include: { zone: { select: { id: true, name: true } } },
-  })
-
-  return NextResponse.json({ address })
 }
 
 export async function DELETE(
@@ -103,20 +103,9 @@ export async function DELETE(
     return NextResponse.json({ ok: true })
   }
 
-  const usedInOrders = await prisma.order.count({ where: { addressId: id } })
-  if (usedInOrders > 0) {
-    await prisma.address.update({
-      where: { id },
-      data: { hiddenFromCheckout: true, isDefault: false },
-    })
-    return NextResponse.json({
-      ok: true,
-      softRemoved: true,
-      message:
-        'ঠিকানাটি তালিকা থেকে সরানো হয়েছে। পুরনো অর্ডারের জন্য এটি সিস্টেমে সংরক্ষিত আছে।',
-    })
-  }
-
-  await prisma.address.delete({ where: { id } })
-  return NextResponse.json({ ok: true, softRemoved: false })
+  await prisma.address.update({
+    where: { id },
+    data: { hiddenFromCheckout: true, isDefault: false },
+  })
+  return NextResponse.json({ ok: true, softRemoved: true })
 }

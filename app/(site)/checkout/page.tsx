@@ -337,6 +337,8 @@ export default function CheckoutPage() {
           );
           return;
         }
+        const data = await res.json();
+        if (data.address?.id) setSelectedSavedAddressId(data.address.id);
       } else {
         const res = await fetch("/api/user/addresses", {
           method: "POST",
@@ -366,6 +368,21 @@ export default function CheckoutPage() {
       await loadAddresses();
     } catch {
       setError("নেটওয়ার্ক ত্রুটি। আবার চেষ্টা করুন।");
+    }
+  };
+
+  const setDefaultAddress = async (id: string) => {
+    setError("");
+    try {
+      const res = await fetch(`/api/user/addresses/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isDefault: true }),
+      });
+      if (!res.ok) throw new Error();
+      await loadAddresses();
+    } catch {
+      setError("ডিফল্ট ঠিকানা সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।");
     }
   };
 
@@ -698,10 +715,15 @@ export default function CheckoutPage() {
                     <p className="text-sm text-gray-500 mt-1">
                       {addr.phone} · {addr.zone.name}
                     </p>
-                    {addr.isDefault && (
+                    {addr.isDefault ? (
                       <span className="inline-block mt-1 text-xs font-medium text-teal-700">
                         ডিফল্ট ঠিকানা
                       </span>
+                    ) : (
+                      <button type="button" className="min-h-11 text-xs font-semibold text-teal-700"
+                        onClick={(event) => { event.stopPropagation(); void setDefaultAddress(addr.id); }}>
+                        ডিফল্ট করুন
+                      </button>
                     )}
                   </div>
                   <div
