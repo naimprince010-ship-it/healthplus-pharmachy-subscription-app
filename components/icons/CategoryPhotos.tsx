@@ -14,10 +14,10 @@ export function CategoryIconByKey({ iconKey, size }: { iconKey: CategoryIconKey 
   )
 }
 
-export function CategoryIcon({ slug, name, size }: { slug?: string | null; name?: string | null; size: number }) {
+export function resolveCategoryPhotoKey(slug?: string | null, name?: string | null) {
   const category = `${slug ?? ''} ${name ?? ''}`.toLowerCase()
   const normalized = category.replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ')
-  const iconKey = /health (?:and )?beauty/.test(normalized) ? 'health-beauty'
+  return /health (?:and )?beauty/.test(normalized) ? 'health-beauty'
     : /eye care/.test(normalized) ? 'eye-care'
       : /sexual wellness/.test(normalized) ? 'sexual-wellness'
         : /items? for mom/.test(normalized) ? 'items-for-mom'
@@ -26,5 +26,8 @@ export function CategoryIcon({ slug, name, size }: { slug?: string | null; name?
     : /oral|dental|tooth/.test(category) ? 'oral'
       : resolveCategoryIconKey(slug, name)
 
-  return <CategoryIconByKey iconKey={iconKey} size={size} />
+}
+
+export function CategoryIcon({ slug, name, size }: { slug?: string | null; name?: string | null; size: number }) {
+  return <CategoryIconByKey iconKey={resolveCategoryPhotoKey(slug, name)} size={size} />
 }
