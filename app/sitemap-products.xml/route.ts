@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { isMatchingCanonicalProduct, preferredProductSlug } from '@/lib/product-canonical'
 import { prisma } from '@/lib/prisma'
 import { isMedicineShopEnabled } from '@/lib/site-features'
 
@@ -32,6 +33,7 @@ export async function GET() {
       },
       select: {
         slug: true,
+        supplierSku: true,
         updatedAt: true,
         type: true,
       },
@@ -40,7 +42,12 @@ export async function GET() {
       },
     })
 
+    const bySlug = new Map(products.map((product) => [product.slug, product]))
     const urlEntries = products
+      .filter((product) => {
+        const preferred = preferredProductSlug(product)
+        return preferred === product.slug || !isMatchingCanonicalProduct(product, bySlug.get(preferred))
+      })
       .map(
         (product) => {
           const path = product.type === 'MEDICINE' ? 'medicines' : 'products'

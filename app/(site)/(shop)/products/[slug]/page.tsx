@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { isMatchingCanonicalProduct, preferredProductSlug } from "@/lib/product-canonical";
 import { getCachedProductBySlug } from "./get-product-by-slug";
 import { isMedicineShopEnabled } from "@/lib/site-features";
 import { getStorefrontImageUrl } from "@/lib/image-url";
@@ -46,6 +47,15 @@ function summary(p: {
     : `${base} Halalzi থেকে অনলাইনে অর্ডার করুন।`.slice(0, 160);
 }
 
+async function getCanonicalProductUrl(product: NonNullable<Awaited<ReturnType<typeof getCachedProductBySlug>>>) {
+  const preferred = preferredProductSlug(product);
+  const target = preferred === product.slug ? null : await getCachedProductBySlug(preferred).catch(() => null);
+  const slug = target?.isActive && !target.deletedAt && isMatchingCanonicalProduct(product, target)
+    ? preferred
+    : product.slug;
+  return `${SITE}/products/${slug}`;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const p = await getCachedProductBySlug(slug).catch(() => null);
@@ -66,7 +76,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       p.name + "। " + intro) ||
     savedMeta ||
     (pilot ? `${pilot.description} Halalzi-তে দাম ও স্টক দেখুন।` : summary(p));
-  const canonical = `${SITE}/products/${p.slug}`;
+  const canonical = await getCanonicalProductUrl(p);
   const image = getStorefrontImageUrl(p.imageUrl);
   const absoluteImage = image
     ? image.startsWith("http")
@@ -178,6 +188,7 @@ export default async function ProductPage({ params }: Props) {
     unitLabel: v.unitLabel || `/${v.variantName}`,
   }));
   const canonical = `${SITE}/products/${p.slug}`;
+  const canonicalSearchUrl = await getCanonicalProductUrl(p);
   const aggregate =
     reviewStats && reviewStats._count.rating > 0
       ? {
@@ -224,7 +235,7 @@ export default async function ProductPage({ params }: Props) {
           : "https://schema.org/OutOfStock",
       url: canonical,
     },
-    url: canonical,
+    url: canonicalSearchUrl,
     ...(aggregate ? { aggregateRating: aggregate } : {}),
   };
   const crumbs = [
