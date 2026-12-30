@@ -3,7 +3,10 @@
 import { useState, useEffect, Suspense } from 'react'
 import { signIn, getSession, useSession } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Loader2, Smartphone } from 'lucide-react'
+import Link from 'next/link'
+import Image from 'next/image'
+import { HalalziWordmark } from '@/components/HalalziWordmark'
 import { isValidEmail, isValidPhone, normalizeBDPhone } from '@/lib/utils'
 
 function latinDigits(value: string) {
@@ -156,14 +159,45 @@ function SignInForm() {
   const isEmailAdmin = isValidEmail(formData.identifier)
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-teal-50 via-white to-orange-50 px-4 py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="relative flex justify-center overflow-hidden bg-[#f7f7f2] px-4 pb-12 pt-4 lg:min-h-screen lg:items-center lg:bg-gradient-to-br lg:from-teal-50 lg:via-white lg:to-orange-50 lg:px-8 lg:py-12">
       {/* Decorative background blobs */}
-      <div className="absolute top-0 left-0 w-96 h-96 bg-teal-300/20 rounded-full mix-blend-multiply filter blur-3xl opacity-70 animate-blob"></div>
-      <div className="absolute top-0 right-0 w-96 h-96 bg-orange-300/20 rounded-full mix-blend-multiply filter blur-3xl opacity-70 animate-blob animation-delay-2000"></div>
-      <div className="absolute -bottom-8 left-20 w-96 h-96 bg-yellow-300/20 rounded-full mix-blend-multiply filter blur-3xl opacity-70 animate-blob animation-delay-4000"></div>
+      <div aria-hidden="true" className="hidden lg:block absolute top-0 left-0 w-96 h-96 bg-teal-300/20 rounded-full mix-blend-multiply filter blur-3xl opacity-70 animate-blob"></div>
+      <div aria-hidden="true" className="hidden lg:block absolute top-0 right-0 w-96 h-96 bg-orange-300/20 rounded-full mix-blend-multiply filter blur-3xl opacity-70 animate-blob animation-delay-2000"></div>
+      <div aria-hidden="true" className="hidden lg:block absolute -bottom-8 left-20 w-96 h-96 bg-yellow-300/20 rounded-full mix-blend-multiply filter blur-3xl opacity-70 animate-blob animation-delay-4000"></div>
 
-      <div className="w-full max-w-md space-y-8 bg-white/80 backdrop-blur-xl p-8 sm:p-10 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] border border-white relative z-10">
-        <div>
+      <div className="relative z-10 w-full max-w-md lg:space-y-8 lg:rounded-3xl lg:border lg:border-white lg:bg-white/80 lg:p-10 lg:shadow-[0_8px_30px_rgb(0,0,0,0.08)] lg:backdrop-blur-xl">
+        <div className="lg:hidden">
+          <Link href={isCheckout ? '/cart' : '/products'} className="mb-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-semibold text-[#11544e]">
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            {isCheckout ? 'কার্টে ফিরুন' : 'কেনাকাটায় ফিরুন'}
+          </Link>
+          <div className="overflow-hidden rounded-t-3xl border border-b-0 border-[#dae4de]">
+            <div className="relative isolate flex h-28 items-center overflow-hidden bg-[#f4ece2] px-5 min-[360px]:h-32">
+              <div className="pointer-events-none absolute inset-y-0 right-0 -z-20 w-[70%]">
+                <Image
+                  src="/images/signin-beauty-editorial.webp"
+                  alt=""
+                  fill
+                  sizes="(max-width: 1023px) 300px, 1px"
+                  className="object-cover object-center"
+                />
+              </div>
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-[#f4ece2] from-20% via-[#f4ece2]/85 via-39% to-transparent to-70%" />
+              <span className="text-[#11544e]"><HalalziWordmark /></span>
+            </div>
+            <div className="bg-white px-5 pt-5">
+              <h1 className="text-balance text-2xl font-bold leading-tight text-[#173d39]">
+                {isCheckout ? 'অর্ডার করতে লগইন করুন' : 'আপনার অ্যাকাউন্টে প্রবেশ করুন'}
+              </h1>
+              {step === 1 && (
+                <p className="mt-2 text-sm leading-relaxed text-[#526561]">
+                  {isCheckout ? 'মোবাইল নম্বর যাচাই করলেই চেকআউটে ফিরবেন।' : 'মোবাইল নম্বরে পাঠানো এসএমএস কোড দিয়ে লগইন করুন।'}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="hidden lg:block">
           <div className="flex justify-center">
             <div className="rounded-2xl bg-teal-50 p-3 shadow-inner border border-teal-100">
                <svg className="w-8 h-8 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -179,19 +213,21 @@ function SignInForm() {
           </p>
         </div>
 
-        <form className="mt-8 space-y-6" onSubmit={step === 1 ? handleSendOTP : handleVerifyOTP}>
+        <form className="space-y-4 rounded-b-3xl border border-t-0 border-[#dae4de] bg-white px-5 pb-6 pt-5 lg:mt-8 lg:space-y-6 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0" onSubmit={step === 1 ? handleSendOTP : handleVerifyOTP}>
           {serverError && (
             <div role="alert" className="rounded-md bg-red-50 p-4">
               <p className="text-sm text-red-800">{serverError}</p>
             </div>
           )}
 
-          <div className="space-y-4 rounded-md shadow-sm">
+          <div className="space-y-4 lg:rounded-md lg:shadow-sm">
             {step === 1 ? (
               <div>
                 <label htmlFor="identifier" className="block text-sm font-medium text-gray-700">
                   মোবাইল নম্বর
                 </label>
+                <div className="relative">
+                <Smartphone aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[#526561] lg:hidden" />
                 <input
                   id="identifier"
                   name="identifier"
@@ -202,11 +238,14 @@ function SignInForm() {
                   onChange={(e) =>
                     setFormData({ ...formData, identifier: e.target.value })
                   }
-                  className="mt-2 block w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-gray-900 placeholder-gray-400 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-teal-500/10 sm:text-sm transition-all"
+                  aria-invalid={Boolean(errors.identifier)}
+                  aria-describedby={errors.identifier ? 'signin-identifier-error' : undefined}
+                  className="mt-2 block min-h-12 w-full rounded-xl border border-gray-200 bg-gray-50 py-3 pl-10 pr-3 text-base text-gray-900 placeholder-gray-500 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-teal-500/10 lg:px-4 lg:text-sm"
                   placeholder="01XXXXXXXXX"
                 />
+                </div>
                 {errors.identifier && (
-                  <p className="mt-1 text-sm text-red-600">{errors.identifier}</p>
+                  <p id="signin-identifier-error" role="alert" className="mt-1 text-sm text-red-700">{errors.identifier}</p>
                 )}
               </div>
             ) : (
@@ -217,8 +256,13 @@ function SignInForm() {
                   </label>
                   <button
                     type="button"
-                    onClick={() => setStep(1)}
-                    className="text-teal-600 hover:underline text-xs"
+                    onClick={() => {
+                      setErrors({})
+                      setServerError('')
+                      setFormData({ ...formData, password: '' })
+                      setStep(1)
+                    }}
+                    className="min-h-11 rounded-lg px-1 text-xs font-semibold text-[#11544e] hover:underline lg:min-h-0 lg:px-0"
                   >
                     {isEmailAdmin ? 'Change email' : 'নম্বর বদলান'}
                   </button>
@@ -236,18 +280,21 @@ function SignInForm() {
                       : latinDigits(e.target.value).replace(/\D/g, '').slice(0, 6)
                     setFormData({ ...formData, password: value })
                   }}
-                  className="mt-2 block w-full tracking-widest text-center rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-gray-900 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-teal-500/10 sm:text-lg transition-all"
+                  aria-invalid={Boolean(errors.password)}
+                  aria-describedby={errors.password ? 'signin-code-error' : !isEmailAdmin ? 'signin-code-hint' : undefined}
+                  dir={isEmailAdmin ? undefined : 'ltr'}
+                  className="mt-2 block min-h-12 w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-center text-base tracking-widest text-gray-900 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-teal-500/10 lg:text-lg"
                   placeholder={isEmailAdmin ? 'Enter password' : '------'}
                   maxLength={isEmailAdmin ? 100 : 6}
                   inputMode={isEmailAdmin ? undefined : 'numeric'}
                 />
                 {!isEmailAdmin && (
-                  <p className="mt-2 text-xs text-center text-gray-500">
+                  <p id="signin-code-hint" className="mt-2 text-left text-sm text-[#526561] lg:text-center lg:text-xs">
                     {formData.identifier} নম্বরে কোড পাঠানো হয়েছে।
                   </p>
                 )}
                 {errors.password && (
-                  <p className="mt-1 text-sm text-red-600">{errors.password}</p>
+                  <p id="signin-code-error" role="alert" className="mt-1 text-sm text-red-700">{errors.password}</p>
                 )}
               </div>
             )}
@@ -257,10 +304,11 @@ function SignInForm() {
             <button
               type="submit"
               disabled={isLoading}
-              className="group relative flex w-full items-center justify-center gap-2 rounded-xl bg-cta px-4 py-3.5 text-sm font-bold text-white transition-all hover:bg-cta-dark hover:shadow-[0_4px_12px_rgba(249,115,22,0.25)] hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none"
+              className="relative flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#11544e] px-4 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#093f3a] disabled:cursor-not-allowed disabled:opacity-60 lg:bg-cta lg:hover:bg-cta-dark"
             >
               {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
               {isLoading ? 'অপেক্ষা করুন…' : step === 1 ? 'কোড পাঠান' : isEmailAdmin ? 'Sign in' : isCheckout ? 'যাচাই করে চেকআউটে যান' : 'যাচাই করে লগইন করুন'}
+              {!isLoading && <ArrowRight aria-hidden="true" className="size-4 lg:hidden" />}
             </button>
           </div>
         </form>
@@ -272,8 +320,8 @@ function SignInForm() {
 export default function SignInPage() {
   return (
     <Suspense fallback={
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <div className="text-gray-600">Loading...</div>
+      <div className="flex min-h-60 items-center justify-center bg-[#f7f7f2] lg:min-h-screen">
+        <div role="status" className="text-[#526561]">লোড হচ্ছে…</div>
       </div>
     }>
       <SignInForm />
