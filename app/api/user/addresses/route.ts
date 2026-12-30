@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import { z } from 'zod'
 import { isDeliveryAddressPart } from '@/lib/delivery-address'
 import { auth } from '@/lib/auth'
@@ -50,31 +51,39 @@ export async function POST(request: NextRequest) {
   const { fullName, phone, addressLine1, addressLine2, city, zoneId, isDefault } =
     parsed.data
 
-  const zone = await prisma.zone.findUnique({ where: { id: zoneId } })
+  const zone = await prisma.zone.findFirst({ where: { id: zoneId, isActive: true } })
   if (!zone) {
     return NextResponse.json({ error: 'Invalid zone' }, { status: 400 })
   }
 
-  if (isDefault) {
-    await prisma.address.updateMany({
-      where: { userId: session.user.id },
-      data: { isDefault: false },
-    })
+  try {
+    const address = await prisma.$transaction(async (tx) => {
+      if (isDefault) {
+        await tx.address.updateMany({
+          where: { userId: session.user.id },
+          data: { isDefault: false },
+        })
+      }
+
+      return tx.address.create({
+        data: {
+          userId: session.user.id,
+          fullName,
+          phone,
+          addressLine1,
+          addressLine2: addressLine2 || null,
+          city,
+          zoneId,
+          isDefault: Boolean(isDefault),
+        },
+        include: { zone: { select: { id: true, name: true } } },
+      })
+    }, { isolationLevel: 'Serializable' })
+    return NextResponse.json({ address }, { status: 201 })
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+      return NextResponse.json({ error: 'ঠিকানা বদলেছে। আবার চেষ্টা করুন।' }, { status: 409 })
+    }
+    throw error
   }
-
-  const address = await prisma.address.create({
-    data: {
-      userId: session.user.id,
-      fullName,
-      phone,
-      addressLine1,
-      addressLine2: addressLine2 || null,
-      city,
-      zoneId,
-      isDefault: Boolean(isDefault),
-    },
-    include: { zone: { select: { id: true, name: true } } },
-  })
-
-  return NextResponse.json({ address })
 }
