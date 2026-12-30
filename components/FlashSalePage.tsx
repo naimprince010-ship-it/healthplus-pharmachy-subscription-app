@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Clock, Zap } from 'lucide-react'
+import { ArrowUpRight, Clock3, ImageOff, Tag } from 'lucide-react'
 import { AddToCartButton } from '@/components/AddToCartButton'
 import { MAIN_CONTAINER } from '@/lib/layout'
 import { getStorefrontImageUrl } from '@/lib/image-url'
@@ -30,239 +30,159 @@ interface FlashSaleData {
   count: number
 }
 
+const wholeNumber = new Intl.NumberFormat('bn-BD')
+const money = new Intl.NumberFormat('bn-BD', { maximumFractionDigits: 2 })
+const clockNumber = new Intl.NumberFormat('bn-BD', { minimumIntegerDigits: 2, useGrouping: false })
+
 export default function FlashSalePage() {
   const [data, setData] = useState<FlashSaleData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [mounted, setMounted] = useState(false)
-  const [timeLeft, setTimeLeft] = useState<{
-    hours: number
-    minutes: number
-    seconds: number
-  } | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null)
+  const products = data?.products
 
-  // Set mounted to true after hydration to prevent hydration mismatch
-  useEffect(() => {
-    setMounted(true)
-  }, [])
-
-  useEffect(() => {
-    fetchFlashSaleProducts()
-  }, [])
-
-  useEffect(() => {
-    if (!data?.products.length) return
-
-    const nearestEnd = data.products.reduce((nearest, product) => {
-      const endTime = new Date(product.flashSaleEnd).getTime()
-      return endTime < nearest ? endTime : nearest
-    }, new Date(data.products[0].flashSaleEnd).getTime())
-
-    const timer = setInterval(() => {
-      const now = new Date().getTime()
-      const distance = nearestEnd - now
-
-      if (distance < 0) {
-        setTimeLeft(null)
-        clearInterval(timer)
-        fetchFlashSaleProducts()
-        return
-      }
-
-      const hours = Math.floor(distance / (1000 * 60 * 60))
-      const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60))
-      const seconds = Math.floor((distance % (1000 * 60)) / 1000)
-
-      setTimeLeft({ hours, minutes, seconds })
-    }, 1000)
-
-    return () => clearInterval(timer)
-  }, [data])
-
-  const fetchFlashSaleProducts = async () => {
+  async function fetchFlashSaleProducts(signal?: AbortSignal) {
     try {
-      const response = await fetch('/api/flash-sale')
-      
-      if (!response.ok) {
-        console.error('API error:', response.status, response.statusText)
-        setData({ products: [], count: 0 })
-        return
+      const response = await fetch('/api/flash-sale', { signal })
+      if (!response.ok) throw new Error('Could not load flash sale')
+      const result: FlashSaleData = await response.json()
+      if (!Array.isArray(result?.products)) throw new Error('Invalid flash sale response')
+      setData(result)
+      setFailed(false)
+    } catch {
+      if (!signal?.aborted) {
+        setData(null)
+        setFailed(true)
       }
-      
-      const result = await response.json()
-      
-      if (result && Array.isArray(result.products)) {
-        setData(result)
-      } else {
-        console.error('Invalid API response structure:', result)
-        setData({ products: [], count: 0 })
-      }
-    } catch (error) {
-      console.error('Error fetching flash sale products:', error)
-      setData({ products: [], count: 0 })
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
   }
 
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetchFlashSaleProducts(controller.signal)
+    return () => controller.abort()
+  }, [])
 
-  // Show loading state for both SSR (not mounted) and client loading
-  // This ensures server and client render identical HTML initially
-  if (!mounted || loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 py-12">
-        <div className={MAIN_CONTAINER}>
-          <div className="text-center">
-            <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-teal-600 border-r-transparent"></div>
-            <p className="mt-4 text-gray-600">Loading flash sale products...</p>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  useEffect(() => {
+    if (!products?.length) return
+    const deadlines = products.map(product => Date.parse(product.flashSaleEnd)).filter(Number.isFinite)
+    if (!deadlines.length) return
+    const nearestEnd = Math.min(...deadlines)
+    const controller = new AbortController()
+    const timer = window.setInterval(tick, 1000)
+    function tick() {
+      const remaining = Math.max(0, Math.ceil((nearestEnd - Date.now()) / 1000))
+      setSecondsLeft(remaining)
+      if (remaining === 0) {
+        window.clearInterval(timer)
+        void fetchFlashSaleProducts(controller.signal)
+      }
+    }
+    tick()
+    return () => {
+      window.clearInterval(timer)
+      controller.abort()
+    }
+  }, [products])
 
-  if (!data?.products.length) {
-    return (
-      <div className="min-h-screen bg-gray-50 py-12">
-        <div className={MAIN_CONTAINER}>
-          <div className="text-center">
-            <Zap className="mx-auto h-16 w-16 text-gray-400" />
-            <h2 className="mt-4 text-2xl font-bold text-gray-900">No Flash Sales Active</h2>
-            <p className="mt-2 text-gray-600">Check back soon for amazing deals!</p>
-            <Link
-              href="/"
-              className="mt-6 inline-block rounded-lg bg-teal-600 px-6 py-3 text-white hover:bg-teal-700"
-            >
-              Browse Products
-            </Link>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  const hasProducts = !!products?.length
+  const showTime = hasProducts && secondsLeft !== null && secondsLeft > 0
+  const time = secondsLeft ?? 0
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Hero Section - Compact */}
-      <div className="bg-gradient-to-r from-teal-600 to-teal-700 py-4 text-white">
-        <div className={MAIN_CONTAINER}>
-          <div className="flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-6">
+    <div className="min-h-[65vh] bg-store-canvas">
+      <div className={`${MAIN_CONTAINER} py-3 max-sm:px-3 sm:py-6`}>
+        <section className="relative isolate flex flex-wrap items-center justify-between gap-x-8 gap-y-3 overflow-hidden rounded-[20px] bg-purchase-hover bg-[radial-gradient(ellipse_at_top_right,#246b5d,transparent_75%)] px-4 py-3.5 text-white sm:px-7 sm:py-5">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-8 -bottom-20 -z-10 size-48 rounded-full border border-[#d9caa4]/25 ring-1 ring-[#d9caa4]/15 ring-offset-8 ring-offset-transparent sm:size-56" />
+          <div className="min-w-0">
+            <h1 className="text-[1.7rem] font-bold leading-tight tracking-tight sm:text-4xl">ফ্ল্যাশ সেল</h1>
+            <p className="mt-0.5 text-sm text-[#e1eee7]">সীমিত সময়ের অফার</p>
+          </div>
+          {showTime && (
             <div className="flex items-center gap-2">
-              <Zap className="h-5 w-5 animate-pulse" />
-              <h1 className="text-xl font-bold sm:text-2xl">Flash Sale</h1>
-              <Zap className="h-5 w-5 animate-pulse" />
+              <Clock3 aria-hidden="true" size={16} className="shrink-0 text-[#efdfb6]" />
+              <div>
+                <p className="text-xs text-[#e1eee7]">নিকটতম অফার শেষ হতে</p>
+                <p role="timer" aria-live="off" className="whitespace-nowrap font-semibold tabular-nums text-[#fbf1d8]">
+                  {clockNumber.format(Math.floor(time / 3600))}:{clockNumber.format(Math.floor((time % 3600) / 60))}:{clockNumber.format(time % 60)}
+                </p>
+              </div>
             </div>
+          )}
+        </section>
 
-            {/* Countdown Timer - Inline */}
-            {timeLeft && (
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-teal-100" />
-                <div className="flex gap-2">
-                  <div className="rounded bg-white/20 px-2 py-1 text-center">
-                    <span className="text-lg font-bold">{String(timeLeft.hours).padStart(2, '0')}</span>
-                    <span className="text-xs text-teal-100">h</span>
-                  </div>
-                  <span className="text-lg font-bold">:</span>
-                  <div className="rounded bg-white/20 px-2 py-1 text-center">
-                    <span className="text-lg font-bold">{String(timeLeft.minutes).padStart(2, '0')}</span>
-                    <span className="text-xs text-teal-100">m</span>
-                  </div>
-                  <span className="text-lg font-bold">:</span>
-                  <div className="rounded bg-white/20 px-2 py-1 text-center">
-                    <span className="text-lg font-bold">{String(timeLeft.seconds).padStart(2, '0')}</span>
-                    <span className="text-xs text-teal-100">s</span>
-                  </div>
-                </div>
-              </div>
+        {loading ? (
+          <div role="status" className="my-8 flex items-center justify-center gap-3 text-sm text-purchase-muted">
+            <span aria-hidden="true" className="size-5 rounded-full border-2 border-purchase border-r-transparent motion-safe:animate-spin" />
+            অফারের পণ্য লোড হচ্ছে…
+          </div>
+        ) : !hasProducts ? (
+          <section className="mx-auto my-5 max-w-lg rounded-2xl border border-store-line bg-white px-5 py-7 text-center sm:my-8">
+            <Tag aria-hidden="true" size={24} className="mx-auto mb-3 text-purchase" />
+            <h2 className="text-xl font-semibold text-store-ink">{failed ? 'অফার লোড করা যায়নি' : 'এখন কোনো ফ্ল্যাশ সেল চলছে না'}</h2>
+            {failed ? (
+              <button type="button" className="mt-4 min-h-11 rounded-full bg-purchase-hover px-5 font-semibold text-white" onClick={() => { setLoading(true); void fetchFlashSaleProducts() }}>আবার চেষ্টা করুন</button>
+            ) : (
+              <Link href="/products" className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-purchase-hover px-5 font-semibold text-white">
+                সব পণ্য দেখুন <ArrowUpRight aria-hidden="true" size={16} />
+              </Link>
             )}
-          </div>
-        </div>
-      </div>
-
-      {/* Products Grid - Compact */}
-      <div className={`${MAIN_CONTAINER} py-6`}>
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-gray-900">
-              Top Deals ({data.count} {data.count === 1 ? 'Product' : 'Products'})
-            </h2>
-            <p className="text-sm text-gray-600">Sorted by highest discount</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-          {data.products.map((product) => {
-            const displayImageUrl = getStorefrontImageUrl(product.imageUrl)
-            return (
-              <div
-                key={product.id}
-                className="flex h-full flex-col overflow-hidden rounded-lg border border-product-line bg-white transition-shadow hover:shadow-md"
-              >
-                {/* Product Image */}
-                <Link href={`/products/${product.slug}`} className="block">
-                  <div className="relative aspect-square bg-white">
-                    {displayImageUrl ? (
-                      <Image
-                        fill
-                        unoptimized
-                        src={displayImageUrl}
-                        alt={product.name}
-                        className="object-contain"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-gray-400 text-xs">
-                        No Image
+          </section>
+        ) : (
+          <section aria-labelledby="flash-sale-products" className="mt-3 sm:mt-5">
+            <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-store-line pb-2">
+              <h2 id="flash-sale-products" className="text-lg font-semibold text-store-ink">অফারের পণ্য</h2>
+              <p className="text-sm text-purchase-muted">{wholeNumber.format(products.length)}টি পণ্য</p>
+            </div>
+            <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+              {products.map(product => {
+                const image = getStorefrontImageUrl(product.imageUrl)
+                const price = product.flashSalePrice ?? product.sellingPrice
+                const savings = product.sellingPrice - price
+                return (
+                  <li key={product.id} className="flex min-w-0 flex-col rounded-2xl border border-store-line bg-white p-2 sm:p-2.5">
+                    <Link href={`/products/${product.slug}`} className="group block min-w-0">
+                      <div className="relative aspect-[5/4] overflow-hidden rounded-xl bg-[#f8f6ef]">
+                        {image ? (
+                          <Image fill unoptimized src={image} alt="" className="object-contain p-2 mix-blend-multiply" />
+                        ) : (
+                          <ImageOff aria-hidden="true" size={22} className="absolute inset-0 m-auto text-purchase-muted" />
+                        )}
+                        {savings > 0 && product.discountPercentage > 0 && (
+                          <span className="absolute top-1.5 left-1.5 rounded-full bg-[#f2dfb7] px-2 py-0.5 text-xs font-bold text-[#584019]">
+                            {wholeNumber.format(product.discountPercentage)}% ছাড়
+                          </span>
+                        )}
                       </div>
-                    )}
-                    {/* Discount Badge */}
-                    <div className="absolute right-1 top-1 rounded-full bg-offer px-2 py-0.5 text-xs font-bold text-white">
-                      {product.discountPercentage}% OFF
+                      <h3 className="mt-2 line-clamp-2 min-h-[2.5em] text-[13px] leading-tight font-semibold text-store-ink group-hover:text-purchase sm:text-sm">
+                        {product.name}
+                      </h3>
+                    </Link>
+                    <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
+                      <strong className="text-base leading-tight text-purchase-hover sm:text-lg">৳{money.format(price)}</strong>
+                      {savings > 0 && <del className="text-xs text-purchase-muted">৳{money.format(product.sellingPrice)}</del>}
                     </div>
-                  </div>
-                </Link>
-
-                {/* Product Info */}
-                <div className="flex flex-1 flex-col p-2">
-                  <Link href={`/products/${product.slug}`}>
-                    <h3 className="mb-1 min-h-[2.5rem] line-clamp-2 text-xs font-semibold text-gray-900 hover:text-teal-600">
-                      {product.name}
-                    </h3>
-                  </Link>
-                  <p className="mb-1 min-h-[1rem] text-[10px] text-gray-500 line-clamp-1">{product.category.name}</p>
-
-                  {/* Pricing */}
-                  <div className="mb-2">
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-sm font-bold text-purchase">
-                        ৳{product.flashSalePrice?.toFixed(0)}
-                      </span>
-                      <span className="text-[10px] text-gray-500 line-through">
-                        ৳{product.sellingPrice.toFixed(0)}
-                      </span>
+                    <div className="mt-auto pt-2">
+                      <AddToCartButton
+                        productId={product.id}
+                        name={product.name}
+                        price={price}
+                        mrp={product.sellingPrice}
+                        image={image ?? undefined}
+                        stockQuantity={product.stockQuantity}
+                        category={product.category?.name ?? 'General'}
+                        type="PRODUCT"
+                        className="min-h-11 w-full"
+                      />
                     </div>
-                    <p className="text-[10px] text-green-600">
-                      Save ৳{(product.sellingPrice - (product.flashSalePrice || 0)).toFixed(0)}
-                    </p>
-                  </div>
-
-                  {/* Add to Cart Button */}
-                  <div className="mt-auto pt-1">
-                    <AddToCartButton
-                      productId={product.id}
-                      name={product.name}
-                      price={product.flashSalePrice ?? product.sellingPrice}
-                      mrp={product.sellingPrice}
-                      image={displayImageUrl ?? undefined}
-                      stockQuantity={product.stockQuantity}
-                      category={product.category?.name ?? 'General'}
-                      type="PRODUCT"
-                      className="w-full text-xs py-1.5"
-                    />
-                  </div>
-                </div>
-              </div>
-            )
-          })}
-        </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
       </div>
     </div>
   )
