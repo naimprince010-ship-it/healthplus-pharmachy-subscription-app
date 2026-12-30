@@ -6,7 +6,6 @@ import { useCart, buildUnitLabelBn, getCartItemKey } from '@/contexts/CartContex
 import { useWishlist } from '@/contexts/WishlistContext'
 import { useSession } from 'next-auth/react'
 import { ArrowLeft, X, Heart, Minus, Plus, Clock, Lock, ChevronRight, Truck, ShoppingCart } from 'lucide-react'
-import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { trackEvent } from '@/lib/trackEvent'
 import { toast } from 'react-hot-toast'
@@ -57,20 +56,35 @@ const DEFAULT_SETTINGS: CartSettings = {
   cartTitleBn: 'আপনার কার্ট',
 }
 
-const BTN_ORANGE_CTA =
-  'bg-offer font-semibold text-white shadow-sm transition-all duration-200 hover:bg-orange-800 hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offer focus-visible:ring-offset-2'
-const BTN_ORANGE_CTA_DISABLED =
-  'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-offer disabled:active:bg-offer'
+const BTN_CART_PROMO =
+  'min-h-11 shrink-0 rounded-lg border border-store-line bg-purchase-soft px-3 text-sm font-semibold text-purchase-hover hover:bg-white disabled:opacity-50'
+const BTN_CART_PRIMARY =
+  'inline-flex min-h-11 items-center justify-center rounded-full bg-purchase-hover font-semibold text-white hover:bg-purchase'
 
 /** সাজেশন কার্ড — গ্রিডের কার্ট বাটনের মতো */
 const BTN_ADD_TO_CART =
   'flex w-full items-center justify-center gap-1 rounded-lg bg-purchase px-1.5 py-2 text-[10px] font-semibold text-white transition-all duration-200 hover:bg-purchase-hover hover:shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purchase focus-visible:ring-offset-1 sm:gap-1.5 sm:px-2 sm:text-xs lg:text-sm'
 
+function CartPageHeader({ title, count }: { title: string; count: number }) {
+  return (
+    <div className="sticky top-0 z-50 border-b border-store-line bg-white lg:static">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 lg:px-8">
+        <h1 className="min-w-0 break-words text-lg font-bold text-store-ink lg:text-2xl">
+          {title} ({count.toLocaleString('bn-BD')})
+        </h1>
+        <Link href="/products" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-purchase-hover hover:bg-purchase-soft">
+          <ArrowLeft aria-hidden="true" size={17} />
+          কেনাকাটায় ফিরুন
+        </Link>
+      </div>
+    </div>
+  )
+}
+
 export default function CartPage() {
   const { items, removeItem, updateQuantity, total, itemCount, isInitialized, addItem } = useCart()
   const { isInWishlist, toggleWishlist } = useWishlist()
   const { data: session, status } = useSession()
-  const router = useRouter()
   const [suggestions, setSuggestions] = useState<SuggestionProduct[]>([])
   const [suggestionsReady, setSuggestionsReady] = useState(false)
   const [settings, setSettings] = useState<CartSettings>(DEFAULT_SETTINGS)
@@ -160,6 +174,8 @@ export default function CartPage() {
     })
   }, [isReady, items, total])
   const checkoutHref = session ? '/checkout' : '/auth/signin?callbackUrl=/checkout'
+  const configuredPromoLabel = settings.promoApplyTextBn.replace('[', '').replace(']', '')
+  const promoApplyLabel = configuredPromoLabel === 'Apply' ? 'প্রয়োগ করুন' : configuredPromoLabel
 
   if (!isReady) {
     return (
@@ -352,33 +368,25 @@ export default function CartPage() {
 
   if (items.length === 0) {
     return (
-      <div className="min-h-screen bg-[#F4F6F8]">
-        {/* Mobile header */}
-        <div className="sticky top-0 z-50 flex items-center gap-3 bg-white px-4 py-3 shadow-sm lg:hidden">
-          <button
-            onClick={() => router.back()}
-            className="flex h-8 w-8 items-center justify-center"
-            aria-label="Go back"
-          >
-            <ArrowLeft className="h-5 w-5 text-gray-700" />
-          </button>
-          <h1 className="text-lg font-bold text-gray-900">{settings.cartTitleBn} (0)</h1>
-        </div>
+      <div className="min-h-screen bg-store-canvas">
+        <CartPageHeader title={settings.cartTitleBn} count={0} />
 
-        <div className="flex flex-col items-center justify-center px-4 py-16">
-          <div className="mx-auto mb-4 h-24 w-24 text-gray-300">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
-            </svg>
-          </div>
-          <p className="text-lg font-medium text-gray-700">{settings.emptyCartTextBn}</p>
-          <p className="mt-1 text-sm text-gray-500">{settings.emptyCartSubtextBn}</p>
-          <Link
-            href="/"
-            className={`mt-6 inline-flex items-center justify-center rounded-full px-8 py-3 ${BTN_ORANGE_CTA}`}
-          >
-            {settings.startShoppingTextBn}
-          </Link>
+        <div className="mx-auto flex max-w-7xl flex-col items-center px-4 py-5 sm:py-8">
+          <section className="w-full max-w-lg rounded-[22px] border border-[#e9dfcc] bg-[#f8f3e9] px-5 py-6 text-center sm:py-9">
+            <span aria-hidden="true" className="mx-auto mb-3 grid size-12 place-items-center rounded-full border border-white bg-purchase-soft text-purchase-hover">
+              <ShoppingCart size={22} strokeWidth={1.6} />
+            </span>
+            <h2 className="text-xl font-semibold text-store-ink">{settings.emptyCartTextBn}</h2>
+            {settings.emptyCartSubtextBn && (
+              <p className="mt-1 text-sm text-purchase-muted">
+                {settings.emptyCartSubtextBn === DEFAULT_SETTINGS.emptyCartSubtextBn ? 'পছন্দের পণ্য যোগ করে কেনাকাটা শুরু করুন।' : settings.emptyCartSubtextBn}
+              </p>
+            )}
+            <Link href="/products" className={`mt-4 gap-2 px-5 ${BTN_CART_PRIMARY}`}>
+              {settings.startShoppingTextBn === DEFAULT_SETTINGS.startShoppingTextBn ? 'সব পণ্য দেখুন' : settings.startShoppingTextBn}
+              <ChevronRight aria-hidden="true" size={16} />
+            </Link>
+          </section>
           {renderSuggestionsBlock({ compact: true })}
         </div>
       </div>
@@ -386,23 +394,13 @@ export default function CartPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F6F8] pb-24 lg:pb-8">
-      {/* Mobile header */}
-      <div className="sticky top-0 z-50 flex items-center gap-3 bg-white px-4 py-3 shadow-sm lg:hidden">
-        <button
-          onClick={() => router.back()}
-          className="flex h-8 w-8 items-center justify-center"
-          aria-label="Go back"
-        >
-          <ArrowLeft className="h-5 w-5 text-gray-700" />
-        </button>
-        <h1 className="text-lg font-bold text-gray-900">{settings.cartTitleBn} ({itemCount})</h1>
-      </div>
+    <div className="min-h-screen bg-store-canvas pb-[calc(9rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
+      <CartPageHeader title={settings.cartTitleBn} count={itemCount} />
 
       {/* Main content */}
       <div className="px-4 py-4 lg:mx-auto lg:max-w-7xl lg:px-8">
         {/* Free Delivery Progress Bar */}
-        {settings.freeDeliveryThreshold && settings.freeDeliveryThreshold > 0 && <div className="mb-3 rounded-xl bg-white p-3 shadow-sm lg:hidden">
+        {settings.freeDeliveryThreshold && settings.freeDeliveryThreshold > 0 && <div className="mb-3 rounded-xl border border-store-line bg-white p-3 lg:hidden">
           {hasFreeDelivery ? (
             <div className="flex items-center gap-2">
               <span className="text-lg">🎉</span>
@@ -438,17 +436,17 @@ export default function CartPage() {
                 item.category?.toLowerCase().includes('prescription')
 
               return (
-                <div key={itemId} className="rounded-xl bg-white p-3 shadow-sm">
+                <div key={itemId} className="rounded-2xl border border-store-line bg-white p-3">
                   <div className="flex gap-3">
                     {/* Product Image */}
-                    <Link href={`/products/${item.slug || itemId}`} className="relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-lg bg-gray-100">
+                    <Link href={`/products/${item.slug || itemId}`} className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-[#f8f3e9] sm:size-20">
                       {item.image ? (
                         <Image
                           src={item.image}
                           alt={item.name}
                           fill
                           unoptimized
-                          className="object-cover"
+                          className="object-contain p-1 mix-blend-multiply"
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center text-gray-400">
@@ -463,7 +461,10 @@ export default function CartPage() {
                     <div className="flex flex-1 flex-col min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
-                          <h3 className="font-bold text-gray-900 line-clamp-1">{item.name}</h3>
+                          <h3 className="line-clamp-2 text-sm leading-snug font-semibold text-store-ink sm:text-base">{item.name}</h3>
+                          {item.variantLabel && !item.name.toLowerCase().includes(item.variantLabel.toLowerCase()) && (
+                            <p className="mt-0.5 text-xs text-purchase-muted">{item.variantLabel}</p>
+                          )}
                           {(item.genericName || item.category) && (
                             <p className="text-xs text-gray-500 line-clamp-1">
                               {item.genericName || item.category}
@@ -494,7 +495,7 @@ export default function CartPage() {
 
                       {/* Price Row */}
                       <div className="mt-1 flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-gray-900">৳ {item.price.toFixed(0)}</span>
+                        <span className="font-bold text-purchase-hover">৳ {item.price.toFixed(0)}</span>
                         {hasDiscount && (
                           <span className="text-sm text-gray-400 line-through">৳{item.mrp?.toFixed(0)}</span>
                         )}
@@ -506,22 +507,22 @@ export default function CartPage() {
                       </div>
 
                       {/* Quantity Stepper */}
-                      <div className="mt-2 flex items-center justify-between">
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-1">
                         <p className="text-xs text-gray-500">
-                          {item.unitLabelBn || item.variantLabel || '/ ১ পিস'}
+                          {item.unitLabelBn || '/ ১ পিস'}
                         </p>
-                        <div className="flex items-center rounded-lg border border-gray-200">
+                        <div className="flex items-center rounded-full border border-store-line bg-store-canvas">
                           <button
                             onClick={() => updateQuantity(itemId, item.quantity - 1)}
-                            className="flex h-8 w-8 items-center justify-center text-gray-600 hover:bg-gray-50"
+                            className="flex size-11 items-center justify-center rounded-full text-purchase-hover hover:bg-purchase-soft"
                             aria-label="Decrease quantity"
                           >
                             <Minus className="h-4 w-4" />
                           </button>
-                          <span className="w-8 text-center font-semibold text-gray-900">{item.quantity}</span>
+                          <span className="min-w-5 text-center font-semibold text-store-ink">{item.quantity.toLocaleString('bn-BD')}</span>
                           <button
                             onClick={() => updateQuantity(itemId, item.quantity + 1)}
-                            className="flex h-8 w-8 items-center justify-center text-gray-600 hover:bg-gray-50"
+                            className="flex size-11 items-center justify-center rounded-full text-purchase-hover hover:bg-purchase-soft disabled:opacity-40"
                             aria-label="Increase quantity"
                             disabled={
                               item.stockQuantity !== undefined &&
@@ -541,7 +542,7 @@ export default function CartPage() {
 
           {/* Desktop Order Summary */}
           <div className="hidden lg:block">
-            <div className="sticky top-4 rounded-xl bg-white p-6 shadow-sm">
+            <div className="sticky top-4 rounded-2xl border border-store-line bg-white p-6">
               <h2 className="text-lg font-bold text-gray-900">অর্ডার সারাংশ</h2>
 
               <div className="mt-4 space-y-3">
@@ -584,15 +585,15 @@ export default function CartPage() {
                       value={promoCode}
                       onChange={(e) => setPromoCode(e.target.value)}
                       placeholder="কোডটি লিখুন"
-                      className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500/30"
+                      className="min-w-0 flex-1 rounded-lg border border-store-line px-3 py-2 text-sm focus:border-purchase"
                     />
                     <button
                       onClick={handleApplyPromo}
                       disabled={isApplyingPromo}
                       type="button"
-                      className={`rounded-lg px-4 py-2 text-sm ${BTN_ORANGE_CTA} ${BTN_ORANGE_CTA_DISABLED}`}
+                      className={BTN_CART_PROMO}
                     >
-                      {isApplyingPromo ? '...' : settings.promoApplyTextBn.replace('[', '').replace(']', '')}
+                      {isApplyingPromo ? '…' : promoApplyLabel}
                     </button>
                   </div>
                 ) : (
@@ -617,7 +618,7 @@ export default function CartPage() {
               <div className="mt-6">
                 <Link
                   href={checkoutHref}
-                  className={`flex w-full items-center justify-center gap-2 rounded-full py-3 ${BTN_ORANGE_CTA}`}
+                  className={`w-full gap-2 px-4 ${BTN_CART_PRIMARY}`}
                 >
                   <Lock className="h-4 w-4" />
                   {settings.checkoutButtonTextBn}
@@ -629,7 +630,7 @@ export default function CartPage() {
 
         {renderSuggestionsBlock({})}
 
-        <div className="mt-6 rounded-xl bg-white p-4 shadow-sm lg:hidden">
+        <div className="mt-4 rounded-2xl border border-store-line bg-white p-4 lg:hidden">
           {/* Promo Code Row */}
           <div className="flex flex-col gap-3 mb-3">
             <div className="flex items-center gap-2">
@@ -644,15 +645,15 @@ export default function CartPage() {
                   value={promoCode}
                   onChange={(e) => setPromoCode(e.target.value)}
                   placeholder="কোডটি লিখুন"
-                  className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500/30"
+                  className="min-w-0 flex-1 rounded-lg border border-store-line px-3 py-2 text-sm focus:border-purchase"
                 />
                 <button
                   onClick={handleApplyPromo}
                   disabled={isApplyingPromo}
                   type="button"
-                  className={`rounded-lg px-4 py-2 text-sm ${BTN_ORANGE_CTA} ${BTN_ORANGE_CTA_DISABLED}`}
+                  className={BTN_CART_PROMO}
                 >
-                  {isApplyingPromo ? '...' : settings.promoApplyTextBn.replace('[', '').replace(']', '')}
+                  {isApplyingPromo ? '…' : promoApplyLabel}
                 </button>
               </div>
             ) : (
@@ -682,7 +683,7 @@ export default function CartPage() {
         </div>
 
         {/* Mobile Summary (above sticky footer) */}
-        <div className="mt-4 rounded-xl bg-white p-4 shadow-sm lg:hidden">
+        <div className="mt-4 rounded-2xl border border-store-line bg-white p-4 lg:hidden">
           <div className="flex justify-between text-sm mb-1">
             <span className="text-gray-600">{settings.totalMrpLabelBn}</span>
             <span className="text-gray-700">৳ {mrpTotal.toFixed(0)}</span>
@@ -699,24 +700,24 @@ export default function CartPage() {
               <span className="font-semibold text-green-600">- ৳ {discount.toFixed(0)}</span>
             </div>
           )}
-          <div className="flex justify-between border-t pt-2 mt-2">
-            <span className="font-bold text-gray-900">{settings.grandTotalLabelBn}</span>
-            <span className="text-xl font-bold text-gray-900">৳ {(total - discount).toFixed(0)}</span>
-          </div>
         </div>
       </div>
 
       {/* Mobile Sticky Checkout Footer */}
       <div
-        className="fixed bottom-0 left-0 right-0 z-[100] bg-white shadow-[0_-4px_12px_rgba(0,0,0,0.1)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-[100] border-t border-store-line bg-white lg:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
-        <div className="px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-xs text-purchase-muted">{settings.grandTotalLabelBn}</p>
+            <p className="text-lg leading-tight font-bold text-store-ink">৳ {(total - discount).toFixed(0)}</p>
+          </div>
           <Link
             href={checkoutHref}
-            className={`flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-base ${BTN_ORANGE_CTA}`}
+            className={`gap-2 px-4 text-sm ${BTN_CART_PRIMARY}`}
           >
-            <Lock className="h-5 w-5" />
+            <Lock aria-hidden="true" className="size-4 shrink-0" />
             {settings.checkoutButtonTextBn}
           </Link>
         </div>

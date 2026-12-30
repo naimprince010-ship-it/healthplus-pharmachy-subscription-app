@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { X, ShoppingBag, Truck, Gift, Zap, ChevronDown } from "lucide-react";
@@ -70,6 +70,18 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
   } = useCart();
 
   const [bestSellers, setBestSellers] = useState<BestSellerProduct[]>([]);
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isDrawerOpen) return;
+    const previousFocus = document.activeElement;
+    closeButton.current?.focus({ preventScroll: true });
+    return () => {
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [isDrawerOpen]);
 
   // Free delivery progress
   const hasFreeDeliveryOffer = Boolean(
@@ -192,6 +204,7 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
             ট্যাপ সাউন্ড
           </label>
           <button
+            ref={closeButton}
             type="button"
             onClick={closeDrawer}
             className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800"
@@ -258,7 +271,7 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
                 className="mt-6 min-h-11 rounded-lg px-6 py-2.5 text-[15px] font-medium text-white transition-colors"
                 style={{ backgroundColor: CHECKOUT_GREEN }}
               >
-                কেনাকাটা করুন
+                কেনাকাটা চালিয়ে যান
               </button>
             </div>
           ) : (
@@ -523,20 +536,27 @@ export function CartDrawer({ freeDeliveryThreshold = null }: CartDrawerProps) {
               চেকআউট করুন →
             </Link>
 
-            <div className="mt-2 flex flex-col gap-2 text-center">
+            <div className="mt-1 grid grid-cols-2 items-center gap-x-2 text-center">
               <Link
                 href="/cart"
                 onClick={closeDrawer}
-                className="cursor-pointer text-center text-[12px] font-normal text-[#1D9E75] hover:underline"
+                className="flex min-h-11 items-center justify-center rounded-lg text-sm font-medium text-purchase-hover hover:bg-purchase-soft"
               >
                 পুরো কার্ট দেখুন
               </Link>
               <button
                 type="button"
+                onClick={closeDrawer}
+                className="min-h-11 rounded-lg px-1 text-sm font-medium text-purchase-hover hover:bg-purchase-soft"
+              >
+                কেনাকাটা চালিয়ে যান
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   clearCart();
                 }}
-                className="cursor-pointer text-xs text-gray-400 hover:text-red-600"
+                className="col-span-2 mx-auto min-h-9 px-2 text-xs text-purchase-muted hover:text-red-700"
               >
                 কার্ট খালি করুন
               </button>
