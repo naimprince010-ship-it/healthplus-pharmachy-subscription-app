@@ -50,6 +50,17 @@ function isNavigationRequest(request) {
   return accept.includes('text/html');
 }
 
+function isAppRouterRequest(request) {
+  return (
+    request.headers.has('RSC') ||
+    request.headers.has('Next-Router-State-Tree') ||
+    request.headers.has('Next-Router-Prefetch') ||
+    request.headers.has('Next-Router-Segment-Prefetch') ||
+    (request.headers.get('accept') || '').includes('text/x-component') ||
+    new URL(request.url).searchParams.has('_rsc')
+  );
+}
+
 async function networkFirst(request) {
   try {
     const networkResponse = await fetch(request);
@@ -81,7 +92,7 @@ async function cacheFirst(request) {
       await cache.put(request, forCache);
     }
     return networkResponse;
-  } catch (error) {
+  } catch {
     return new Response('Offline', { status: 503 });
   }
 }
@@ -121,6 +132,9 @@ self.addEventListener('fetch', (event) => {
   if (url.includes('/api/') && !url.includes('/api/search')) {
     return;
   }
+
+  // Flight payloads reference a specific client build. Leave them to Next's router.
+  if (isAppRouterRequest(request)) return;
 
   // Force network-first for navigation/HTML requests (fixes iOS PWA update issues)
   if (isNavigationRequest(request)) {

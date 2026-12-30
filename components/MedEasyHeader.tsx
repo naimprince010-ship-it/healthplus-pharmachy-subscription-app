@@ -16,7 +16,7 @@ import {
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useCart } from "@/contexts/CartContext";
-import { WhatsAppIcon } from "./WhatsAppButton";
+import { WhatsAppIcon } from "./icons/WhatsAppIcon";
 import { CartDrawer } from "./CartDrawer";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import {
