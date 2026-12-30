@@ -85,6 +85,7 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { data: session, status } = useSession();
   const { items, total, clearCart, isInitialized } = useCart();
+  const [eligibleDeliveryQuote, setEligibleDeliveryQuote] = useState<string | null>(null);
   const checkoutRequestId = useRef<string | null>(null);
   const checkoutViewTracked = useRef(false);
   const [zones, setZones] = useState<Zone[]>([]);
@@ -296,6 +297,26 @@ export default function CheckoutPage() {
       quantity: item.quantity,
       price: item.price,
     }));
+
+  const deliveryQuoteBody = JSON.stringify({ items: mapCartItemsForApi() });
+  const hasItemsForDeliveryQuote = items.length > 0;
+
+  useEffect(() => {
+    if (status !== "authenticated" || !hasItemsForDeliveryQuote) return;
+    const controller = new AbortController();
+    fetch("/api/membership/delivery-eligibility", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: deliveryQuoteBody,
+      signal: controller.signal,
+    }).then(async (response) => {
+      const data = response.ok ? await response.json() : null;
+      if (!controller.signal.aborted) setEligibleDeliveryQuote(data?.eligible ? deliveryQuoteBody : null);
+    }).catch(() => {
+      if (!controller.signal.aborted) setEligibleDeliveryQuote(null);
+    });
+    return () => controller.abort();
+  }, [status, hasItemsForDeliveryQuote, deliveryQuoteBody]);
 
   const resetAddressForm = () => {
     setAddressForm({ fullName: "", phone: "", addressLine1: "", city: "" });
@@ -558,7 +579,8 @@ export default function CheckoutPage() {
     : zones;
   // Apply free delivery if cart total meets the threshold
   const qualifiesForFreeDelivery =
-    freeDeliveryThreshold !== null && total >= freeDeliveryThreshold;
+    (status === "authenticated" && eligibleDeliveryQuote === deliveryQuoteBody) ||
+    (freeDeliveryThreshold !== null && total >= freeDeliveryThreshold);
   const deliveryCharge = qualifiesForFreeDelivery
     ? 0
     : selectedZoneData?.deliveryCharge || 0;

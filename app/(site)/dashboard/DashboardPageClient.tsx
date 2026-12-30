@@ -364,7 +364,7 @@ export default function DashboardPageClient() {
                   <p className="mt-2 text-white/80">Get exclusive discounts and free deliveries</p>
                 </div>
                 <Link
-                  href="/memberships"
+                  href="/membership"
                   className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-[#0A9F6E] hover:bg-gray-100 transition-colors"
                 >
                   {settings.membershipUpsellButtonBn}
@@ -657,7 +657,7 @@ export default function DashboardPageClient() {
                   </summary>
                   <div className="px-4 pb-2 pl-12 text-sm font-semibold text-[#11544e]">
                     {settings.showMembershipCard && (
-                      <Link href={membership ? '/membership' : '/memberships'} className="flex min-h-11 items-center">
+                      <Link href="/membership" className="flex min-h-11 items-center">
                         {membership ? settings.membershipLabelBn : settings.membershipUpsellButtonBn}
                       </Link>
                     )}

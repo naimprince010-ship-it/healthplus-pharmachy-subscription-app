@@ -1,4 +1,5 @@
 import type { Medicine, MembershipPlan, Product } from '@prisma/client'
+import { DELIVERY_MEMBERSHIP } from '@/lib/delivery-membership'
 import { prisma } from '@/lib/prisma'
 import { flashAdjustedPrice, getEffectivePrices } from '@/lib/pricing'
 import { GROCERY_CATEGORY_SLUG, isGroceryShopEnabled, isMedicineShopEnabled } from '@/lib/site-features'
@@ -20,6 +21,8 @@ type ProductWithCategory = Product & {
     stockQuantity: number
     inStock: boolean
     sellingPrice: number
+    mrp: number | null
+    discountPercentage: number | null
   }>
 }
 
@@ -36,6 +39,7 @@ export type CheckoutPricingQuote =
       membershipTotal: number
       subtotal: number
       membershipDiscount: number
+      membershipFreeDelivery: boolean
       eligibleForCoupon: number
       activeMembership: { plan: { name: string; discountPercent: number } } | null
     }
@@ -61,7 +65,7 @@ export async function getCheckoutPricingQuote(params: {
   )]
   const membershipPlanIds = membershipItems.map((item) => item.membershipPlanId!)
 
-  const [medicines, catalogProducts, membershipPlans, membership] = await Promise.all([
+  const [medicines, catalogProducts, membershipPlans, membership, deliveryMembership] = await Promise.all([
     medicineIds.length > 0
       ? prisma.medicine.findMany({
           where: {
@@ -89,6 +93,8 @@ export async function getCheckoutPricingQuote(params: {
                 stockQuantity: true,
                 inStock: true,
                 sellingPrice: true,
+                mrp: true,
+                discountPercentage: true,
               },
             },
           },
@@ -104,8 +110,16 @@ export async function getCheckoutPricingQuote(params: {
         userId,
         isActive: true,
         endDate: { gte: new Date() },
+        plan: { name: { not: DELIVERY_MEMBERSHIP.name } },
       },
       include: { plan: true },
+    }),
+    prisma.userMembership.findFirst({
+      where: {
+        userId, isActive: true, startDate: { lte: new Date() }, endDate: { gt: new Date() },
+        plan: { name: DELIVERY_MEMBERSHIP.name },
+      },
+      select: { id: true },
     }),
   ])
 
@@ -209,6 +223,25 @@ export async function getCheckoutPricingQuote(params: {
 
   const subtotal = regularSubtotal + membershipTotal
   const membershipDiscount = membership ? subtotal * (membership.plan.discountPercent / 100) : 0
+  const membershipFreeDelivery = Boolean(deliveryMembership)
+    && regularItems.length > 0 && membershipItems.length === 0
+    && regularItems.every((item) => {
+      if (item.medicineId) {
+        const medicine = medicines.find((entry) => entry.id === item.medicineId)
+        return medicine && !(medicine.discountPrice && medicine.discountPrice < medicine.sellingPrice)
+          && !(medicine.mrp && medicine.mrp > medicine.sellingPrice)
+      }
+      const product = products.find((entry) => entry.id === item.productId)
+      if (!product) return false
+      if (item.variantId) {
+        const variant = product.variants.find((entry) => entry.id === item.variantId)
+        return variant && !(variant.discountPercentage && variant.discountPercentage > 0)
+          && !(variant.mrp && variant.mrp > variant.sellingPrice)
+      }
+      const prices = getEffectivePrices(product)
+      return !(prices.discountAmount > 0 || prices.price < product.sellingPrice
+        || product.quotedUnitPrice < product.sellingPrice)
+    })
   const eligibleForCoupon = Math.max(0, Math.round((subtotal - membershipDiscount) * 100) / 100)
 
   return {
@@ -222,6 +255,7 @@ export async function getCheckoutPricingQuote(params: {
     membershipTotal,
     subtotal,
     membershipDiscount,
+    membershipFreeDelivery,
     eligibleForCoupon,
     activeMembership: membership
       ? { plan: { name: membership.plan.name, discountPercent: membership.plan.discountPercent } }
