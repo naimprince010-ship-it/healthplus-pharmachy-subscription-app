@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { ProductCard } from '@/components/ProductCard'
 import Image from 'next/image'
 import { resolveCategoryPhotoKey } from '@/components/icons/CategoryPhotos'
+import { categoryEditorialKeys } from '@/lib/category-editorial-assets'
 import { getStorefrontImageUrl } from '@/lib/image-url'
 import type { Metadata } from 'next'
 import type { Prisma } from '@prisma/client'
@@ -17,9 +18,43 @@ import { CategorySortBar } from '@/components/CategorySortBar'
 
 export const revalidate = 60 // Revalidate page every 60 seconds (ISR)
 
+const editorialCategoryOverrides: Readonly<Record<string, string>> = {
+  'beauty-care': 'makeup',
+  'face-care': 'face-care',
+  'item-for-kids': 'kids',
+  'item-for-moms': 'items-for-mom',
+  'items-for-mom': 'items-for-mom',
+  'lip-care': 'lip-care',
+  lips: 'lip-care',
+  'mom-kids': 'mom-and-kids',
+  'mom-and-kids': 'mom-and-kids',
+  'women-s-choice': 'feminine',
+}
+
+const relatedCategoryLinks: Readonly<Record<string, readonly string[]>> = {
+  'face-care': ['cleanser', 'moisturizer', 'sunscreen', 'serum', 'toner'],
+  'body-care': ['personal-care', 'body-mist', 'deodorantsroll-on'],
+  'beauty-care': ['makeup', 'face-care', 'lip-care', 'eye-care', 'nails'],
+  'lip-care': ['lips', 'makeup'],
+  'eye-care': ['eye', 'makeup'],
+  fragrance: ['perfumes-edp', 'perfumes-edt', 'body-mist', 'body-spray'],
+  serum: ['moisturizer', 'sunscreen', 'cleanser'],
+  'item-for-kids': ['baby-skincare', 'baby-food'],
+  'item-for-moms': ['mom-kids', 'baby-care'],
+  'mom-kids': ['baby-care', 'baby-skincare', 'item-for-kids', 'item-for-moms'],
+  'oral-health': ['dental-care'],
+  'health-beauty': ['face-care', 'body-care', 'hair-care', 'personal-care'],
+}
+
+const hairProductTypes = [
+  { key: 'shampoo', label: 'শ্যাম্পু', terms: ['shampoo', 'শ্যাম্পু'] },
+  { key: 'conditioner', label: 'কন্ডিশনার', terms: ['conditioner', 'কন্ডিশনার'] },
+  { key: 'serum', label: 'হেয়ার সিরাম', terms: ['serum', 'সিরাম'] },
+] as const
+
 interface CategoryPageProps {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ sort?: string; brand?: string; stock?: string; format?: string }>
+  searchParams: Promise<{ sort?: string; brand?: string; stock?: string; format?: string; productType?: string }>
 }
 
 export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
@@ -103,21 +138,43 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   }
 
   const photoKey = resolveCategoryPhotoKey(category.slug, category.name)
-  const categoryImageUrl = getStorefrontImageUrl(category.imageUrl)
+  const editorialKey = editorialCategoryOverrides[slug]
+    || (photoKey === 'skincare' ? 'face-care' : photoKey)
+  const editorialBase = categoryEditorialKeys.has(editorialKey)
+    ? `/category-photos/${editorialKey}-editorial`
+    : null
+  const categoryImageUrl = (editorialBase ? `${editorialBase}-1280.webp` : null)
+    || getStorefrontImageUrl(category.imageUrl)
     || (photoKey === 'all' ? null : `/category-photos/${photoKey}.webp`)
   const showMedicine = isMedicineShopEnabled()
   const showGrocery = isGroceryShopEnabled()
+  const relatedSlugs = relatedCategoryLinks[slug] ?? []
+  const visibleCategoryScope = {
+    isActive: true,
+    ...(showMedicine ? {} : { isMedicineCategory: false }),
+    ...(showGrocery ? {} : { slug: { not: GROCERY_CATEGORY_SLUG } }),
+  }
   const subcategories = await prisma.category.findMany({
     where: {
       parentCategoryId: category.id,
-      isActive: true,
-      ...(showMedicine ? {} : { isMedicineCategory: false }),
-      ...(showGrocery ? {} : { slug: { not: GROCERY_CATEGORY_SLUG } }),
+      ...visibleCategoryScope,
     },
     select: { name: true, slug: true },
     orderBy: [{ name: 'asc' }, { slug: 'asc' }],
     take: 6,
   })
+  const existingSlugs = new Set(subcategories.map(child => child.slug))
+  const relatedCategories = subcategories.length < 6 && relatedSlugs.length > 0
+    ? await prisma.category.findMany({
+      where: { ...visibleCategoryScope, AND: { slug: { in: [...relatedSlugs], notIn: [...existingSlugs, slug] } } },
+      select: { name: true, slug: true },
+    })
+    : []
+  const relatedBySlug = new Map(relatedCategories.map(child => [child.slug, child]))
+  const categoryLinks = [...subcategories, ...relatedSlugs.flatMap(relatedSlug => {
+    const child = relatedBySlug.get(relatedSlug)
+    return child ? [child] : []
+  })].slice(0, 6)
 
   // Find ALL descendant categories recursively (not just direct children)
   // This allows parent categories (like "Women's Choice") to show products from all nested subcategories
@@ -157,6 +214,26 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         ...guide.catalogTerms.map(term => ({ name: { contains: term, mode: 'insensitive' as const } })),
       ],
     } : assignedCategory),
+  }
+  const hairTypeWhere = (terms: readonly string[]): Prisma.ProductWhereInput => ({
+    OR: terms.map(term => ({ name: { contains: term, mode: 'insensitive' } })),
+  })
+  const availableHairTypes = slug === 'hair-care'
+    ? (await Promise.all(hairProductTypes.map(async type => {
+      const exists = await prisma.product.findFirst({
+        where: { AND: [productScope, hairTypeWhere(type.terms)] },
+        select: { id: true },
+      })
+      return exists ? type : null
+    }))).filter(type => type !== null)
+    : []
+  const selectedHairType = availableHairTypes.find(type => type.key === resolvedSearchParams.productType)
+  const hairTypeHref = (key?: string) => {
+    const params = new URLSearchParams()
+    if (typeof sort === 'string') params.set('sort', sort)
+    if (key) params.set('productType', key)
+    const query = params.toString()
+    return query ? `/category/${slug}?${query}` : `/category/${slug}`
   }
   const brands = guide ? await prisma.product.groupBy({
     by: ['brandName'],
@@ -255,11 +332,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     const products = await prisma.product.findMany({
       where: {
         ...productScope,
-        ...(selectedFormat && {
-          AND: [{
-            OR: selectedFormat.terms.map(term => ({ name: { contains: term, mode: 'insensitive' as const } })),
-          }],
-        }),
+        AND: [
+          ...(selectedFormat ? [hairTypeWhere(selectedFormat.terms)] : []),
+          ...(selectedHairType ? [hairTypeWhere(selectedHairType.terms)] : []),
+        ],
         ...(selectedBrand ? { brandName: { in: selectedBrand.names, mode: 'insensitive' } } : {}),
         ...(inStockOnly ? { stockQuantity: { gt: 0 } } : {}),
       },
@@ -416,8 +492,8 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
               <span className="text-gray-900">{category.name}</span>
             </nav>
 
-            <section className={`overflow-hidden rounded-[20px] bg-[#f7f3e9] ${categoryImageUrl ? 'grid md:grid-cols-[3fr_2fr]' : ''}`}>
-              <div className="min-w-0 px-5 py-6 sm:p-8 lg:p-10">
+            <section className={`relative isolate overflow-hidden rounded-[20px] bg-[#f7f3e9] ${categoryImageUrl ? 'grid grid-cols-[minmax(0,1fr)_88px] min-[380px]:grid-cols-[minmax(0,1fr)_106px] md:grid-cols-[3fr_2fr]' : ''} ${editorialBase ? 'lg:min-h-[340px] lg:grid-cols-[minmax(0,1fr)] lg:items-center lg:bg-[#dedac3]' : ''}`}>
+              <div className={`relative z-10 min-w-0 px-5 py-6 sm:p-8 lg:p-10 ${editorialBase ? 'lg:w-[58%] lg:max-w-[48rem] lg:px-12' : ''}`}>
                 <h1 className="font-serif text-[clamp(2rem,4vw,4rem)] leading-tight tracking-tight text-purchase-hover [overflow-wrap:anywhere]">
                   {guide?.heading ?? category.name}
                 </h1>
@@ -427,11 +503,19 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
                       ? 'চুলের যত্নে শ্যাম্পু, কন্ডিশনার ও হেয়ার সিরাম।'
                       : `${category.name} কালেকশনের পণ্য দেখুন।`)}
                 </p>
-                {subcategories.length > 0 && (
-                  <nav aria-label="সাবক্যাটাগরি" className="mt-4 flex flex-wrap gap-2">
-                    {subcategories.map(child => (
+                {(categoryLinks.length > 0 || availableHairTypes.length > 0) && (
+                  <nav aria-label="ক্যাটাগরি ও পণ্যের ধরন" className="mt-4 flex flex-wrap gap-2">
+                    {categoryLinks.map(child => (
                       <Link key={child.slug} href={`/category/${child.slug}`} className="inline-flex min-h-10 items-center rounded-full border border-[#c7d4c8] bg-white/60 px-4 text-sm font-semibold text-purchase-hover hover:bg-white">
                         {child.name}
+                      </Link>
+                    ))}
+                    {selectedHairType && (
+                      <Link href={hairTypeHref()} className="inline-flex min-h-10 items-center rounded-full border border-[#c7d4c8] bg-white/60 px-4 text-sm font-semibold text-purchase-hover">সব পণ্য</Link>
+                    )}
+                    {availableHairTypes.map(type => (
+                      <Link key={type.key} href={hairTypeHref(type.key)} aria-current={selectedHairType?.key === type.key ? 'page' : undefined} className="inline-flex min-h-10 items-center rounded-full border border-[#c7d4c8] bg-white/60 px-4 text-sm font-semibold text-purchase-hover hover:bg-white aria-[current=page]:border-purchase-hover aria-[current=page]:bg-purchase-hover aria-[current=page]:text-white">
+                        {type.label}
                       </Link>
                     ))}
                   </nav>
@@ -445,9 +529,20 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
                 )}
               </div>
               {categoryImageUrl && (
-                <div className="relative hidden min-h-[220px] md:block">
-                  <Image src={categoryImageUrl} alt="" fill unoptimized sizes="40vw" className="object-cover object-[center_45%]" />
+                <div className={`relative max-md:mr-3 max-md:aspect-[4/5] max-md:self-center max-md:overflow-hidden max-md:rounded-xl md:min-h-[260px] ${editorialBase ? 'lg:absolute lg:inset-y-0 lg:right-0 lg:w-[64%] lg:max-w-[52rem]' : ''}`}>
+                  {editorialBase ? (
+                    <picture>
+                      <source media="(max-width: 767px)" srcSet={`${editorialBase}-portrait.webp`} />
+                      <source srcSet={`${editorialBase}-640.webp 640w, ${editorialBase}-1280.webp 1280w`} sizes="(min-width: 1024px) min(64vw, 832px), 40vw" />
+                      <Image src={categoryImageUrl} alt="" fill unoptimized className="object-cover object-[center_40%] lg:object-[center_32%]" />
+                    </picture>
+                  ) : (
+                    <Image src={categoryImageUrl} alt="" fill unoptimized sizes="40vw" className="object-cover object-[center_45%]" />
+                  )}
                 </div>
+              )}
+              {editorialBase && (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(90deg,#f7f3e9_0%,#f7f3e9_37%,#f7f3e9f0_45%,#f7f3e995_54%,#f7f3e900_66%)] lg:block" />
               )}
             </section>
 
