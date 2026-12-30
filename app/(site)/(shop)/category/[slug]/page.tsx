@@ -482,29 +482,29 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqJsonLd) }}
       />}
-      <div className="bg-white py-8">
+      <div className="bg-white py-5 lg:pt-4 lg:pb-8">
         <div className="w-full px-4 sm:px-6 lg:px-8">
           {/* Category Header */}
-          <div className="mb-8">
-            <nav className="mb-4 text-sm text-gray-500">
+          <div className="mb-4 lg:mb-5">
+            <nav className="mb-3 text-sm text-gray-500">
               <Link href="/" className="hover:text-teal-600">হোম</Link>
               <span className="mx-2">/</span>
               <span className="text-gray-900">{category.name}</span>
             </nav>
 
-            <section className={`relative isolate overflow-hidden rounded-[20px] bg-[#f7f3e9] ${categoryImageUrl ? 'grid grid-cols-[minmax(0,1fr)_88px] min-[380px]:grid-cols-[minmax(0,1fr)_106px] md:grid-cols-[3fr_2fr]' : ''} ${editorialBase ? 'lg:min-h-[340px] lg:grid-cols-[minmax(0,1fr)] lg:items-center lg:bg-[#dedac3]' : ''}`}>
-              <div className={`relative z-10 min-w-0 px-5 py-6 sm:p-8 lg:p-10 ${editorialBase ? 'lg:w-[58%] lg:max-w-[48rem] lg:px-12' : ''}`}>
-                <h1 className="font-serif text-[clamp(2rem,4vw,4rem)] leading-tight tracking-tight text-purchase-hover [overflow-wrap:anywhere]">
+            <section className={`relative isolate overflow-hidden rounded-[20px] bg-[#f7f3e9] ${categoryImageUrl ? 'grid grid-cols-[minmax(0,1fr)_88px] min-[380px]:grid-cols-[minmax(0,1fr)_106px] md:grid-cols-[3fr_2fr]' : ''} ${editorialBase ? 'lg:min-h-[180px] lg:grid-cols-[minmax(0,1fr)] lg:items-center xl:min-h-[210px]' : ''}`}>
+              <div className={`relative z-10 min-w-0 px-4 py-4 sm:px-6 sm:py-5 ${editorialBase ? 'lg:w-[64%] lg:max-w-[48rem] lg:px-8 lg:py-5 xl:px-10' : ''}`}>
+                <h1 className="font-serif text-[clamp(1.65rem,3.2vw,3rem)] leading-[1.12] tracking-tight text-purchase-hover [overflow-wrap:anywhere]">
                   {guide?.heading ?? category.name}
                 </h1>
-                <p className="mt-2 max-w-prose text-sm text-purchase-muted sm:text-base">
-                  {guide?.description || category.description?.trim()
+                <p className={`mt-2 max-w-prose text-sm leading-snug text-purchase-muted sm:text-base ${editorialBase ? 'line-clamp-2' : ''}`}>
+                  {guide?.description || (slug === 'women-s-choice' ? 'নারীদের দৈনন্দিন ব্যক্তিগত যত্নের পণ্য।' : category.description?.trim())
                     || (photoKey === 'hair' && category.slug === 'hair-care'
                       ? 'চুলের যত্নে শ্যাম্পু, কন্ডিশনার ও হেয়ার সিরাম।'
                       : `${category.name} কালেকশনের পণ্য দেখুন।`)}
                 </p>
                 {(categoryLinks.length > 0 || availableHairTypes.length > 0) && (
-                  <nav aria-label="ক্যাটাগরি ও পণ্যের ধরন" className="mt-4 flex flex-wrap gap-2">
+                  <nav aria-label="ক্যাটাগরি ও পণ্যের ধরন" className="mt-3 flex flex-wrap gap-2">
                     {categoryLinks.map(child => (
                       <Link key={child.slug} href={`/category/${child.slug}`} className="inline-flex min-h-10 items-center rounded-full border border-[#c7d4c8] bg-white/60 px-4 text-sm font-semibold text-purchase-hover hover:bg-white">
                         {child.name}
@@ -529,20 +529,17 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
                 )}
               </div>
               {categoryImageUrl && (
-                <div className={`relative max-md:mr-3 max-md:aspect-[4/5] max-md:self-center max-md:overflow-hidden max-md:rounded-xl md:min-h-[260px] ${editorialBase ? 'lg:absolute lg:inset-y-0 lg:right-0 lg:w-[64%] lg:max-w-[52rem]' : ''}`}>
+                <div className={`relative max-md:mr-3 max-md:aspect-[4/5] max-md:self-center max-md:overflow-hidden max-md:rounded-xl md:min-h-[180px] ${editorialBase ? 'lg:absolute lg:inset-y-0 lg:right-0 lg:w-[58%] lg:max-w-[31rem] lg:[mask-image:linear-gradient(to_right,transparent,#000_30%)]' : ''}`}>
                   {editorialBase ? (
                     <picture>
                       <source media="(max-width: 767px)" srcSet={`${editorialBase}-portrait.webp`} />
-                      <source srcSet={`${editorialBase}-640.webp 640w, ${editorialBase}-1280.webp 1280w`} sizes="(min-width: 1024px) min(64vw, 832px), 40vw" />
-                      <Image src={categoryImageUrl} alt="" fill unoptimized className="object-cover object-[center_40%] lg:object-[center_32%]" />
+                      <source srcSet={`${editorialBase}-640.webp 640w, ${editorialBase}-1280.webp 1280w`} sizes="(min-width: 1024px) min(58vw, 496px), 40vw" />
+                      <Image src={categoryImageUrl} alt="" fill unoptimized className="object-cover object-[center_36%] lg:object-[center_18%]" />
                     </picture>
                   ) : (
                     <Image src={categoryImageUrl} alt="" fill unoptimized sizes="40vw" className="object-cover object-[center_45%]" />
                   )}
                 </div>
-              )}
-              {editorialBase && (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(90deg,#f7f3e9_0%,#f7f3e9_37%,#f7f3e9f0_45%,#f7f3e995_54%,#f7f3e900_66%)] lg:block" />
               )}
             </section>
 
