@@ -5,7 +5,7 @@ import Image from 'next/image'
 import { useCart, buildUnitLabelBn, getCartItemKey } from '@/contexts/CartContext'
 import { useWishlist } from '@/contexts/WishlistContext'
 import { useSession } from 'next-auth/react'
-import { ArrowLeft, X, Heart, Minus, Plus, Clock, Lock, ChevronRight, Truck, ShoppingCart } from 'lucide-react'
+import { ArrowLeft, X, Heart, Minus, Plus, Clock, Lock, ChevronRight, ChevronDown, Ticket, Truck, ShoppingCart } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { trackEvent } from '@/lib/trackEvent'
 import { toast } from 'react-hot-toast'
@@ -366,6 +366,37 @@ export default function CartPage() {
     )
   }
 
+  function renderPromoCode() {
+    return (
+      <details className="group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 py-2.5 text-sm font-semibold text-purchase-hover [&::-webkit-details-marker]:hidden">
+          <Ticket aria-hidden="true" size={17} className="shrink-0" />
+          <span className="flex-1">{promoApplied ? `কুপন প্রয়োগ হয়েছে · ${appliedCoupon?.code ?? ''}` : 'প্রোমো কোড আছে?'}</span>
+          <ChevronDown aria-hidden="true" size={17} className="shrink-0 group-open:rotate-180" />
+        </summary>
+        {promoApplied ? (
+          <button type="button" onClick={handleRemovePromo} className="mb-2 min-h-11 text-sm font-medium text-red-700 underline underline-offset-4">
+            কুপন সরান
+          </button>
+        ) : (
+          <form className="flex items-center gap-2 pb-3" onSubmit={event => { event.preventDefault(); void handleApplyPromo() }}>
+            <input
+              type="text"
+              value={promoCode}
+              onChange={event => setPromoCode(event.target.value)}
+              aria-label={settings.promoLabelBn}
+              placeholder="কোডটি লিখুন"
+              className="min-h-11 min-w-0 flex-1 rounded-lg border border-store-line px-3 text-sm focus:border-purchase"
+            />
+            <button disabled={isApplyingPromo} type="submit" className={BTN_CART_PROMO}>
+              {isApplyingPromo ? '…' : promoApplyLabel}
+            </button>
+          </form>
+        )}
+      </details>
+    )
+  }
+
   if (items.length === 0) {
     return (
       <div className="min-h-screen bg-store-canvas">
@@ -439,7 +470,7 @@ export default function CartPage() {
                 <div key={itemId} className="rounded-2xl border border-store-line bg-white p-3">
                   <div className="flex gap-3">
                     {/* Product Image */}
-                    <Link href={`/products/${item.slug || itemId}`} className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-[#f8f3e9] sm:size-20">
+                    <Link href={`/products/${item.slug || itemId}`} className="relative size-[4.5rem] shrink-0 overflow-hidden rounded-xl bg-[#f8f3e9] sm:size-24">
                       {item.image ? (
                         <Image
                           src={item.image}
@@ -461,7 +492,7 @@ export default function CartPage() {
                     <div className="flex flex-1 flex-col min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
-                          <h3 className="line-clamp-2 text-sm leading-snug font-semibold text-store-ink sm:text-base">{item.name}</h3>
+                          <h3 className="line-clamp-2 text-[15px] leading-snug font-semibold text-store-ink sm:text-base">{item.name}</h3>
                           {item.variantLabel && !item.name.toLowerCase().includes(item.variantLabel.toLowerCase()) && (
                             <p className="mt-0.5 text-xs text-purchase-muted">{item.variantLabel}</p>
                           )}
@@ -494,7 +525,7 @@ export default function CartPage() {
                       </div>
 
                       {/* Price Row */}
-                      <div className="mt-1 flex items-center gap-2 flex-wrap">
+                      <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
                         <span className="font-bold text-purchase-hover">৳ {item.price.toFixed(0)}</span>
                         {hasDiscount && (
                           <span className="text-sm text-gray-400 line-through">৳{item.mrp?.toFixed(0)}</span>
@@ -571,49 +602,7 @@ export default function CartPage() {
                 </div>
               </div>
 
-              {/* Desktop Promo Code */}
-              <div className="mt-6 pt-6 border-t">
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="text-lg">🎫</span>
-                  <span className="text-sm font-semibold text-gray-700">{settings.promoLabelBn}</span>
-                </div>
-
-                {!promoApplied ? (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={promoCode}
-                      onChange={(e) => setPromoCode(e.target.value)}
-                      placeholder="কোডটি লিখুন"
-                      className="min-w-0 flex-1 rounded-lg border border-store-line px-3 py-2 text-sm focus:border-purchase"
-                    />
-                    <button
-                      onClick={handleApplyPromo}
-                      disabled={isApplyingPromo}
-                      type="button"
-                      className={BTN_CART_PROMO}
-                    >
-                      {isApplyingPromo ? '…' : promoApplyLabel}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between rounded-lg bg-green-50 px-3 py-2 border border-green-100">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded">
-                        {appliedCoupon?.code}
-                      </span>
-                      <span className="text-xs text-green-600">Applied</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleRemovePromo}
-                      className="text-xs font-bold text-red-500 hover:text-red-700"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                )}
-              </div>
+              <div className="mt-4 border-t border-store-line">{renderPromoCode()}</div>
 
               <div className="mt-6">
                 <Link
@@ -630,50 +619,8 @@ export default function CartPage() {
 
         {renderSuggestionsBlock({})}
 
-        <div className="mt-4 rounded-2xl border border-store-line bg-white p-4 lg:hidden">
-          {/* Promo Code Row */}
-          <div className="flex flex-col gap-3 mb-3">
-            <div className="flex items-center gap-2">
-              <span className="text-lg">🎫</span>
-              <span className="text-sm font-semibold text-gray-700">{settings.promoLabelBn}</span>
-            </div>
-
-            {!promoApplied ? (
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={promoCode}
-                  onChange={(e) => setPromoCode(e.target.value)}
-                  placeholder="কোডটি লিখুন"
-                  className="min-w-0 flex-1 rounded-lg border border-store-line px-3 py-2 text-sm focus:border-purchase"
-                />
-                <button
-                  onClick={handleApplyPromo}
-                  disabled={isApplyingPromo}
-                  type="button"
-                  className={BTN_CART_PROMO}
-                >
-                  {isApplyingPromo ? '…' : promoApplyLabel}
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between rounded-lg bg-green-50 px-3 py-2 border border-green-100">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded">
-                    {appliedCoupon?.code}
-                  </span>
-                  <span className="text-xs text-green-600">Applied</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleRemovePromo}
-                  className="text-xs font-bold text-red-500 hover:text-red-700"
-                >
-                  Remove
-                </button>
-              </div>
-            )}
-          </div>
+        <div className="mt-3 rounded-2xl border border-store-line bg-white px-4 lg:hidden">
+          {renderPromoCode()}
 
           {/* Delivery Info */}
           <div className="flex items-center gap-2 text-sm text-gray-600">
@@ -682,7 +629,8 @@ export default function CartPage() {
           </div>
         </div>
 
-        {/* Mobile Summary (above sticky footer) */}
+        {/* Mobile savings breakdown */}
+        {(totalSavings > 0 || (promoApplied && discount > 0)) && (
         <div className="mt-4 rounded-2xl border border-store-line bg-white p-4 lg:hidden">
           <div className="flex justify-between text-sm mb-1">
             <span className="text-gray-600">{settings.totalMrpLabelBn}</span>
@@ -701,6 +649,7 @@ export default function CartPage() {
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Mobile Sticky Checkout Footer */}
