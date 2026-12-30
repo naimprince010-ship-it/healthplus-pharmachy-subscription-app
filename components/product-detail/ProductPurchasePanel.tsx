@@ -44,7 +44,9 @@ type Props = {
   campaignEnd: string | null;
   variants: Variant[];
   freeDeliveryThreshold: number | null;
-  display: {
+  // Older clients call .replace() on this prop. An empty string leaves the link to the server.
+  whatsappNumber: string;
+  display?: {
     brand: string;
     title: string;
     size: string;
@@ -137,14 +139,15 @@ export function ProductPurchasePanel(p: Props) {
     }
   };
   const disabled = out || availableToAdd < qty;
-  const size = variant?.sizeLabel || p.display.size;
+  // Pre-redesign pages can still supply the previous payload during navigation.
+  const size = variant?.sizeLabel || p.display?.size;
   const threshold = p.freeDeliveryThreshold ?? 0;
   const qualifies = total + (disabled ? 0 : qty * price) >= threshold;
   return (
     <>
       <div className="flex items-center justify-between gap-3">
         <p className="min-w-0 text-base font-bold text-purchase [overflow-wrap:anywhere] lg:text-lg">
-          {p.display.brand || p.category}
+          {p.display?.brand || p.category}
         </p>
         <span
           role="status"
@@ -162,11 +165,11 @@ export function ProductPurchasePanel(p: Props) {
         aria-label={p.name}
         className="mt-1 text-[1.75rem] font-bold leading-[1.18] tracking-[-0.025em] text-[#142d30] [overflow-wrap:anywhere] lg:text-4xl"
       >
-        {p.display.title}
+        {p.display?.title || p.name}
       </h1>
-      {(size || p.display.label) && (
+      {(size || p.display?.label) && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px] text-[#425c60] lg:text-base">
-          {p.display.label && <span>{p.display.label}</span>}
+          {p.display?.label && <span>{p.display.label}</span>}
           {size && (
             <span className="rounded-md bg-[#edf7f5] px-2.5 py-1 text-sm font-semibold text-purchase">
               {size}
@@ -174,7 +177,7 @@ export function ProductPurchasePanel(p: Props) {
           )}
         </div>
       )}
-      {p.display.intro && (
+      {p.display?.intro && (
         <p className="mt-2.5 text-[15px] leading-relaxed text-[#425c60] [overflow-wrap:anywhere] lg:mt-4 lg:text-base">
           {p.display.intro}
         </p>

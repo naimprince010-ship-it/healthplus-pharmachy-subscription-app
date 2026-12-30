@@ -8,19 +8,14 @@ import { getStorefrontImageUrl } from "@/lib/image-url";
 import { resolveCategoryIconKey } from "@/lib/category-icon-key";
 import { serializeJsonLd } from "@/lib/serialize-json-ld";
 import { getEffectivePrices } from "@/lib/pricing";
-import {
-  ArrowUpRight,
-  CircleCheck,
-  Droplets,
-  Layers,
-  MessageCircle,
-} from "lucide-react";
+import { CircleCheck, Droplets, Layers } from "lucide-react";
 import { localizePack, productPageCopy } from "@/lib/product-page";
 import { parseKeyFeatureLine } from "@/lib/product-detail-display";
 import { ProductSections } from "@/components/product-detail/ProductSections";
 import { getBasicSettings } from "@/lib/settings-server";
 import { ProductImagePanel } from "@/components/product-detail/ProductImagePanel";
 import { ProductPurchasePanel } from "@/components/product-detail/ProductPurchasePanel";
+import { ProductWhatsAppLink } from "@/components/product-detail/ProductWhatsAppLink";
 import { ProductMobileHeader } from "@/components/product-detail/ProductMobileHeader";
 import { FrequentlyBoughtTogether } from "@/components/product-detail/FrequentlyBoughtTogether";
 import { RecentlyViewed } from "@/components/product-detail/RecentlyViewed";
@@ -342,7 +337,7 @@ export default async function ProductPage({ params }: Props) {
     ),
   });
   const wa = (
-    process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || basic.storePhone
+    process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.trim() || basic.storePhone || ""
   ).replace(/\D/g, "");
   const message = encodeURIComponent(p.name + "\n" + canonical);
   const related = co.map(({ relatedProduct }) => {
@@ -435,6 +430,7 @@ export default async function ProductPage({ params }: Props) {
             <article className="min-w-0 self-center md:py-3">
               <ProductPurchasePanel
                 key={p.id}
+                whatsappNumber=""
                 display={{ brand, title, label, size, intro }}
                 productId={p.id}
                 name={p.name}
@@ -469,16 +465,9 @@ export default async function ProductPage({ params }: Props) {
           </div>
           <ProductSections key={p.id} sections={sections} />
           {wa && (
-            <a
+            <ProductWhatsAppLink
               href={`https://api.whatsapp.com/send?phone=${wa}&text=${message}`}
-              target="_blank"
-              rel="noreferrer"
-              className="flex min-h-14 items-center justify-center gap-2 border-y border-store-line text-[15px] font-semibold text-purchase hover:bg-teal-50"
-            >
-              <MessageCircle className="size-5" aria-hidden />
-              WhatsApp-এ অর্ডার করুন
-              <ArrowUpRight className="size-4" aria-hidden />
-            </a>
+            />
           )}
           <div className="mt-8 space-y-8">
             {related.length > 0 && (
