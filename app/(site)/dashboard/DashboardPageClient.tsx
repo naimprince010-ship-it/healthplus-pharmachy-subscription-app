@@ -4,12 +4,29 @@ import { HomeScreenOption } from '@/components/InstallPrompt'
 import { useEffect, useState } from 'react'
 import { useSession, signOut } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { ShoppingBag, Package, CreditCard, Heart, Camera, ChevronRight, LogOut, User, PackageX } from 'lucide-react'
+import { ShoppingBag, Package, CreditCard, Heart, Camera, ChevronRight, LogOut, User, PackageX, MapPin } from 'lucide-react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useCart } from '@/contexts/CartContext'
 import { PrescriptionUploadModal } from '@/components/PrescriptionUploadModal'
 import { getStorefrontImageUrl } from '@/lib/image-url'
+
+const mobileStatuses: Record<string, string> = {
+  PENDING: 'অপেক্ষমাণ',
+  CONFIRMED: 'নিশ্চিত হয়েছে',
+  PROCESSING: 'প্রস্তুত হচ্ছে',
+  SHIPPED: 'পথে আছে',
+  DELIVERED: 'ডেলিভারি হয়েছে',
+  CANCELLED: 'বাতিল হয়েছে',
+}
+
+interface SavedAddress {
+  id: string
+  fullName: string
+  addressLine1: string
+  addressLine2: string | null
+  city: string
+}
 
 interface Order {
   id: string
@@ -165,6 +182,20 @@ export default function DashboardPageClient() {
   const { data: session, status } = useSession()
   const router = useRouter()
   const { addItem } = useCart()
+  const [addresses, setAddresses] = useState<SavedAddress[] | 'loading' | 'error' | null>(null)
+  async function loadAddresses() {
+    if (addresses === 'loading' || Array.isArray(addresses)) return
+    setAddresses('loading')
+    try {
+      const response = await fetch('/api/user/addresses', { cache: 'no-store' })
+      if (!response.ok) throw new Error('Unable to load saved addresses')
+      const data = await response.json()
+      setAddresses(data.addresses)
+    } catch {
+      setAddresses('error')
+    }
+  }
+
   const [orders, setOrders] = useState<Order[]>([])
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
   const [membership, setMembership] = useState<Membership | null>(null)
@@ -575,102 +606,107 @@ export default function DashboardPageClient() {
       {/* Mobile Layout */}
       <div className="block lg:hidden">
         <div className="px-4 py-6 pb-32">
-          {/* Header */}
-          <div className="mb-6">
-            <h1 className="text-xl font-semibold text-gray-900">{settings.pageTitleBn}</h1>
-            <p className="text-sm text-gray-500">{settings.welcomeTextBn} {session.user?.name}</p>
-          </div>
+          <header className="mb-5 rounded-2xl border border-[#e9e3d7] bg-[#faf7ef] p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="text-sm font-semibold text-[#526561]">{settings.pageTitleBn}</h1>
+                <p className="mt-1 break-words text-xl font-semibold text-[#173d39]">{settings.welcomeTextBn} {session.user?.name}</p>
+              </div>
+              <details className="shrink-0">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-full border border-[#cfdad4] px-3 text-sm font-semibold text-[#11544e] [&::-webkit-details-marker]:hidden">
+                  <User aria-hidden="true" className="size-4" /> প্রোফাইল
+                </summary>
+                <p className="mt-2 max-w-32 break-words text-sm text-[#526561]">{session.user?.email || session.user?.name}</p>
+              </details>
+            </div>
+          </header>
 
-          {/* Stats Cards - 2x2 Grid */}
-          <div className="grid grid-cols-2 gap-3 mb-6">
-            {settings.showTotalOrdersCard && (
-              <Link href="/orders" className="flex flex-col items-center justify-center bg-white rounded-xl shadow-sm p-4 text-center hover:bg-gray-50 transition-colors">
-                <ShoppingBag className="h-8 w-8 text-[#0A9F6E] mb-2" />
-                <p className="text-xl font-bold text-gray-900">{orders.length}</p>
-                <p className="text-xs font-medium text-gray-500 mt-1">{settings.totalOrdersLabelBn}</p>
-              </Link>
-            )}
-
-            {settings.showSubscriptionsCard && (
-              <Link href="/subscriptions" className="flex flex-col items-center justify-center bg-white rounded-xl shadow-sm p-4 text-center hover:bg-gray-50 transition-colors">
-                <Package className="h-8 w-8 text-[#0A9F6E] mb-2" />
-                <p className="text-xl font-bold text-gray-900">{activeSubscriptions.length}</p>
-                <p className="text-xs font-medium text-gray-500 mt-1">{settings.subscriptionsLabelBn}</p>
-              </Link>
-            )}
-
-            {settings.showMembershipCard && (
-              <Link href="/membership" className="flex flex-col items-center justify-center bg-white rounded-xl shadow-sm p-4 text-center hover:bg-gray-50 transition-colors">
-                <CreditCard className="h-8 w-8 text-[#0A9F6E] mb-2" />
-                <p className="text-lg font-bold text-gray-900 leading-tight">
-                  {membership ? membership.plan.name : 'No Plan'}
-                </p>
-                <p className="text-xs font-medium text-gray-500 mt-1">{settings.membershipLabelBn}</p>
-              </Link>
-            )}
-
-            {settings.showWishlistCard && (
-              <Link href="/dashboard/wishlist" className="flex flex-col items-center justify-center bg-white rounded-xl shadow-sm p-4 text-center hover:bg-gray-50 transition-colors">
-                <Heart className="h-8 w-8 text-red-500 mb-2" />
-                <p className="text-xl font-bold text-gray-900">{wishlistCount}</p>
-                <p className="text-xs font-medium text-gray-500 mt-1">{settings.wishlistLabelBn}</p>
-              </Link>
-            )}
-          </div>
-
-          {/* Membership Upsell Card - Mobile */}
-          {settings.showMembershipCard && !membership && (
-            <div className="mb-6 rounded-xl bg-gradient-to-r from-[#0A9F6E] to-[#12CBA0] p-4 text-white">
-              <h3 className="text-lg font-bold">{settings.membershipUpsellTitleBn}</h3>
-              <Link
-                href="/memberships"
-                className="mt-3 block w-full rounded-full bg-white py-3 text-center text-sm font-semibold text-[#0A9F6E]"
-              >
-                {settings.membershipUpsellButtonBn}
+          <section className="mb-5">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold text-[#173d39]">{settings.recentOrdersTitleBn}</h2>
+              <Link href="/orders" className="flex min-h-11 items-center text-sm font-semibold text-[#11544e]">
+                সব অর্ডার <ChevronRight aria-hidden="true" className="size-4" />
               </Link>
             </div>
-          )}
-
-          {/* Recent Orders - Mobile */}
-          <div className="mb-6">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-lg font-semibold text-gray-900">{settings.recentOrdersTitleBn}</h2>
-              <Link href="/orders" className="text-sm font-medium text-[#0A9F6E]">
-                {settings.viewAllBn}
-              </Link>
-            </div>
-            <div className="space-y-3">
-              {orders.length === 0 ? (
-                <div className="bg-white rounded-xl p-8 text-center shadow-sm flex flex-col items-center">
-                  <PackageX className="h-12 w-12 text-gray-300 mb-3" />
-                  <p className="text-gray-500 font-medium">{settings.noOrdersTextBn}</p>
-                  <Link href="/products" className="mt-4 rounded-full bg-[#0A9F6E]/10 px-6 py-2.5 text-sm font-semibold text-[#0A9F6E] hover:bg-[#0A9F6E]/20 transition-colors">
-                    {settings.startShoppingBn}
-                  </Link>
+            {orders.length === 0 ? (
+              <div className="flex flex-col items-center rounded-2xl border border-[#e9e3d7] bg-[#faf7ef] p-5 text-center">
+                <PackageX aria-hidden="true" className="mb-2 size-7 text-[#11544e]" />
+                <p className="font-semibold text-[#173d39]">{settings.noOrdersTextBn}</p>
+                <Link href="/products" className="mt-3 flex min-h-11 items-center rounded-xl bg-[#11544e] px-5 text-sm font-semibold text-white">সব পণ্য দেখুন</Link>
+              </div>
+            ) : orders.slice(0, 1).map((order) => (
+              <article key={order.id} className="rounded-2xl border border-[#dae4de] bg-white p-4">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <div className="min-w-0 break-words">
+                    <p className="font-semibold text-[#173d39]">অর্ডার {order.orderNumber || order.id.slice(0, 8)}</p>
+                    <p className="mt-1 text-sm text-[#526561]">
+                      {order.items.reduce((quantity, item) => quantity + item.quantity, 0).toLocaleString('bn-BD')}টি পণ্য · ৳{order.total.toLocaleString('bn-BD')}
+                    </p>
+                  </div>
+                  <span className={'self-start rounded-full px-3 py-1 text-xs font-semibold ' + getStatusBadgeClass(order.status)}>
+                    {mobileStatuses[order.status] ?? order.status}
+                  </span>
                 </div>
-              ) : (
-                orders.slice(0, 3).map((order) => (
-                  <Link
-                    key={order.id}
-                    href={`/orders/${order.id}`}
-                    className="block bg-white rounded-xl p-4 shadow-sm"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="font-medium text-gray-900">
-                          {order.orderNumber || `Order #${order.id.slice(0, 8)}`}
-                        </p>
-                        <p className="text-sm text-gray-500">{order.items.length} items • ৳{order.total}</p>
-                      </div>
-                      <span className={`rounded-full px-3 py-1 text-xs font-medium ${getStatusBadgeClass(order.status)}`}>
-                        {order.status}
-                      </span>
+                <Link href={'/orders/' + order.id} className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-[#11544e] px-3 text-sm font-semibold text-white">
+                  {order.status === 'DELIVERED' || order.status === 'CANCELLED' ? 'অর্ডারের বিস্তারিত' : 'অর্ডার ট্র্যাক করুন'}
+                </Link>
+              </article>
+            ))}
+          </section>
+
+          <section className="mb-6">
+            <h2 className="mb-2 text-lg font-semibold text-[#173d39]">অ্যাকাউন্ট সেটিংস</h2>
+            <div className="divide-y divide-[#e5ebe7] rounded-2xl border border-[#dae4de] bg-white text-[#173d39]">
+              <details onToggle={(event) => { if (event.currentTarget.open) void loadAddresses() }}>
+                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-3 font-medium [&::-webkit-details-marker]:hidden">
+                  <MapPin aria-hidden="true" className="size-5 text-[#11544e]" />
+                  <span className="flex-1">সংরক্ষিত ঠিকানা</span>
+                  <ChevronRight aria-hidden="true" className="size-4 text-[#526561]" />
+                </summary>
+                <div className="space-y-2 px-4 pb-4 text-sm text-[#526561]" aria-live="polite">
+                  {addresses === 'loading' && <p>ঠিকানা লোড হচ্ছে…</p>}
+                  {addresses === 'error' && (
+                    <button type="button" onClick={loadAddresses} className="min-h-11 font-semibold text-[#11544e]">
+                      ঠিকানা লোড হয়নি। আবার চেষ্টা করুন
+                    </button>
+                  )}
+                  {Array.isArray(addresses) && addresses.length === 0 && <p>এখনও কোনো ঠিকানা সংরক্ষিত নেই।</p>}
+                  {Array.isArray(addresses) && addresses.map((address) => (
+                    <div key={address.id} className="break-words rounded-xl bg-[#faf7ef] p-3">
+                      <p className="font-semibold text-[#173d39]">{address.fullName}</p>
+                      <p>{[address.addressLine1, address.addressLine2, address.city].filter(Boolean).join(', ')}</p>
                     </div>
-                  </Link>
-                ))
+                  ))}
+                </div>
+              </details>
+              {settings.showWishlistCard && (
+                <Link href="/dashboard/wishlist" className="flex min-h-12 items-center gap-3 px-4 py-3 font-medium">
+                  <Heart aria-hidden="true" className="size-5 text-[#11544e]" />
+                  <span className="flex-1">পছন্দের তালিকা</span>
+                  <ChevronRight aria-hidden="true" className="size-4 text-[#526561]" />
+                </Link>
+              )}
+              {(settings.showMembershipCard || settings.showSubscriptionsCard) && (
+                <details>
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-3 font-medium [&::-webkit-details-marker]:hidden">
+                    <CreditCard aria-hidden="true" className="size-5 text-[#11544e]" />
+                    <span className="flex-1">মেম্বারশিপ ও সাবস্ক্রিপশন</span>
+                    <ChevronRight aria-hidden="true" className="size-4 text-[#526561]" />
+                  </summary>
+                  <div className="px-4 pb-2 pl-12 text-sm font-semibold text-[#11544e]">
+                    {settings.showMembershipCard && (
+                      <Link href={membership ? '/membership' : '/memberships'} className="flex min-h-11 items-center">
+                        {membership ? settings.membershipLabelBn : settings.membershipUpsellButtonBn}
+                      </Link>
+                    )}
+                    {settings.showSubscriptionsCard && (
+                      <Link href="/subscriptions" className="flex min-h-11 items-center">{settings.subscriptionsLabelBn}</Link>
+                    )}
+                  </div>
+                </details>
               )}
             </div>
-          </div>
+          </section>
 
           {/* Active Subscriptions - Mobile */}
           <div className="mb-6">
@@ -789,19 +825,9 @@ export default function DashboardPageClient() {
 
           {/* Quick Actions / Logout - Mobile */}
           <div className="mt-8 pt-6 border-t border-gray-200">
-            <h2 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4 px-2">Account Options</h2>
+            <h2 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4 px-2">অ্যাকাউন্টের অন্যান্য অপশন</h2>
             <div className="bg-white rounded-xl shadow-sm divide-y divide-gray-100">
               <div className="empty:hidden px-4 text-purchase"><HomeScreenOption /></div>
-              <Link href="/dashboard/profile" className="flex items-center gap-4 p-4 hover:bg-gray-50 transition-colors">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                  <User className="h-5 w-5" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-semibold text-gray-900">My Profile</p>
-                  <p className="text-xs text-gray-500">View and edit your details</p>
-                </div>
-                <ChevronRight className="h-5 w-5 text-gray-300" />
-              </Link>
               <button 
                 onClick={() => signOut({ callbackUrl: '/' })}
                 className="flex w-full items-center gap-4 p-4 hover:bg-red-50 transition-colors text-left"
@@ -810,8 +836,7 @@ export default function DashboardPageClient() {
                   <LogOut className="h-5 w-5" />
                 </div>
                 <div className="flex-1">
-                  <p className="font-semibold text-red-600">Log Out</p>
-                  <p className="text-xs text-red-400">Sign out of your account</p>
+                  <p className="font-semibold text-red-600">লগ আউট</p>
                 </div>
               </button>
             </div>
