@@ -63,7 +63,7 @@ describe('checkout offers Cash on Delivery only', () => {
   it('has no bKash / ONLINE selection path', () => {
     expect(page).not.toMatch(/setPaymentMethod\(\s*['"](BKASH|ONLINE)['"]\s*\)/)
     expect(page).not.toMatch(/['"]ONLINE['"]/)
-    expect(page).toMatch(/useState<'COD'>\('COD'\)/)
+    expect(page).toMatch(/const paymentMethod = 'COD' as const/)
   })
 })
 

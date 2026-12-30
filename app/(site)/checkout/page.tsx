@@ -6,6 +6,7 @@ import { readFacebookPost } from "@/lib/facebook-attribution";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Image from "next/image";
+import Link from "next/link";
 import {
   ArrowLeft,
   ChevronDown,
@@ -13,17 +14,15 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Shield,
-  Truck,
-  Award,
+  Banknote,
+  MapPin,
 } from "lucide-react";
-import { useCart } from "@/contexts/CartContext";
+import { getCartItemKey, useCart } from "@/contexts/CartContext";
 import {
   trackBeginCheckout,
   trackPurchase,
   type GA4Item,
 } from "@/lib/trackEvent";
-import { MAIN_CONTAINER } from "@/lib/layout";
 import { rememberDeliveryZone } from "@/lib/delivery-zone-preference";
 
 interface Zone {
@@ -74,7 +73,7 @@ const DEFAULT_SETTINGS: CheckoutSettings = {
   bkashLabelBn: "বিকাশ / নগদ",
   couponSectionTitleBn: "৩. কুপন কোড",
   couponPlaceholderBn: "কুপন কোড লিখুন",
-  couponApplyBn: "Apply",
+  couponApplyBn: "প্রয়োগ করুন",
   orderSummarySectionTitleBn: "৪. অর্ডার সামারি",
   viewDetailsBn: "বিস্তারিত দেখুন",
   totalLabelBn: "সর্বমোট:",
@@ -99,6 +98,10 @@ export default function CheckoutPage() {
   const [notes, setNotes] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const errorNotice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorNotice.current?.focus();
+  }, [error]);
   const [addressesLoading, setAddressesLoading] = useState(true);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [selectedSavedAddressId, setSelectedSavedAddressId] = useState<
@@ -116,7 +119,7 @@ export default function CheckoutPage() {
   const [couponApplied, setCouponApplied] = useState(false);
   const [couponDiscount, setCouponDiscount] = useState(0);
   // Online (bKash/Nagad) is disabled until a verified payment gateway exists (audit P1-02).
-  const [paymentMethod, setPaymentMethod] = useState<'COD'>('COD');
+  const paymentMethod = 'COD' as const;
   const [orderSummaryExpanded, setOrderSummaryExpanded] = useState(false);
   const [settings, setSettings] = useState<CheckoutSettings>(DEFAULT_SETTINGS);
   const [hasSubmittedOrder, setHasSubmittedOrder] = useState(false);
@@ -621,71 +624,37 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100">
-      {/* Mobile Header - Simple with back arrow */}
-      <div className="sticky top-0 z-50 bg-white border-b border-gray-200 lg:hidden">
-        <div className="flex items-center gap-3 px-4 py-3">
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="p-1 -ml-1"
-          >
-            <ArrowLeft className="h-6 w-6 text-gray-700" />
-          </button>
-          <h1 className="text-xl font-bold text-gray-900">
-            {settings.pageTitleBn}
-          </h1>
-        </div>
-      </div>
-
-      {/* Desktop Header */}
-      <div className="hidden lg:block bg-white border-b border-gray-200">
-        <div className={`${MAIN_CONTAINER} py-4`}>
-          <h1 className="text-2xl font-bold text-gray-900">
-            {settings.pageTitleBn}
-          </h1>
-        </div>
-      </div>
-
-      {/* Trust Badges Strip */}
-      <div className="bg-teal-700 py-2.5 px-4">
-        <div className="flex items-center justify-center gap-6 flex-wrap">
-          <div className="flex items-center gap-1.5 text-white text-xs font-medium">
-            <Shield className="h-3.5 w-3.5 text-teal-200 shrink-0" />
-            <span>১০০% নিরাপদ পেমেন্ট</span>
-          </div>
-          <div className="hidden sm:flex items-center gap-1.5 text-white text-xs font-medium">
-            <Truck className="h-3.5 w-3.5 text-teal-200 shrink-0" />
-            <span>দ্রুত ডেলিভারি সারা বাংলাদেশ</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-white text-xs font-medium">
-            <Award className="h-3.5 w-3.5 text-teal-200 shrink-0" />
-            <span>১০০% অরিজিনাল পণ্য</span>
-          </div>
-          <div className="hidden sm:flex items-center gap-1.5 text-white text-xs font-medium">
-            <span className="text-teal-200">↩</span>
-            <span>৩ দিনের রিটার্ন পলিসি</span>
-          </div>
-        </div>
+    <div className="bg-[#f7f7f2]">
+      <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6 lg:px-8 lg:pt-7">
+        <Link href="/cart" className="mb-2 inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-[#11544e] hover:underline">
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          কার্টে ফিরুন
+        </Link>
+        <header className="relative isolate overflow-hidden rounded-2xl bg-[#093f3a] px-5 py-5 text-[#f8f5eb] sm:px-7 lg:py-7">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-40 -z-10 size-72 rounded-full border border-[#ecd5a5]/25 bg-[#14534a]" />
+          <h1 className="text-2xl font-bold lg:text-3xl">{settings.pageTitleBn}</h1>
+          <p className="mt-1 text-sm text-[#d0e3da]">ঠিকানা ও অর্ডারের মোট দেখে নিশ্চিত করুন।</p>
+        </header>
       </div>
 
       <form onSubmit={handleSubmit}>
-        {/* Main Content - with bottom padding for sticky footer */}
-        <div className="px-4 py-4 pb-32 lg:pb-8 space-y-4 lg:max-w-4xl lg:mx-auto">
+        <div className="mx-auto grid max-w-6xl gap-4 px-4 pb-28 pt-4 sm:px-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:items-start lg:gap-6 lg:px-8 lg:pb-12 lg:pt-6">
+          <div className="min-w-0 space-y-4">
           {error && (
-            <div className="rounded-lg bg-red-50 p-4 border border-red-200">
+            <div ref={errorNotice} tabIndex={-1} role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4">
               <p className="text-sm text-red-800">{error}</p>
             </div>
           )}
           {addressNotice && (
-            <div className="rounded-lg bg-teal-50 p-4 border border-teal-200">
+            <div role="status" className="rounded-xl border border-teal-200 bg-teal-50 p-4">
               <p className="text-sm text-teal-900">{addressNotice}</p>
             </div>
           )}
 
           {/* Section 1: Delivery Address */}
-          <div className="bg-white rounded-xl p-4">
-            <h2 className="text-lg font-bold text-gray-900 mb-4">
+          <div className="rounded-2xl border border-[#dae4de] bg-white p-4 sm:p-5">
+            <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-[#173d39]">
+              <MapPin aria-hidden="true" className="size-5 shrink-0 text-[#11544e]" />
               {settings.addressSectionTitleBn}
             </h2>
 
@@ -928,75 +897,53 @@ export default function CheckoutPage() {
             )}
           </div>
 
-          {/* Section 2: Payment Method - Visual Cards */}
-          <div className="bg-white rounded-xl p-4">
-            <h2 className="text-lg font-bold text-gray-900 mb-4">
-              {settings.paymentSectionTitleBn}
-            </h2>
-            <div className="grid grid-cols-1 gap-3">
-              {/* Cash on Delivery */}
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("COD")}
-                className={`flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition-all duration-200 ${
-                  paymentMethod === "COD"
-                    ? "border-teal-500 bg-teal-50 shadow-sm"
-                    : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
-                }`}
-              >
-                <span className="text-2xl">💵</span>
-                <div className="text-center">
-                  <p className="text-sm font-bold text-gray-900">
-                    {settings.codLabelBn}
-                  </p>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
-                    ডেলিভারিতে টাকা দিন
-                  </p>
-                </div>
-                {paymentMethod === "COD" && (
-                  <span className="text-[10px] font-bold text-teal-600 bg-teal-100 px-2 py-0.5 rounded-full">
-                    ✓ নির্বাচিত
-                  </span>
-                )}
-              </button>
+          <section className="rounded-2xl border border-[#dae4de] bg-white p-4 sm:p-5">
+            <h2 className="mb-3 text-lg font-semibold text-[#173d39]">{settings.paymentSectionTitleBn}</h2>
+            <div className="flex items-center gap-3 rounded-xl border border-[#c9ddd2] bg-[#eef6f2] p-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-white text-[#11544e]">
+                <Banknote aria-hidden="true" className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#173d39]">{settings.codLabelBn}</p>
+                <p className="mt-0.5 text-xs text-[#526561]">পণ্য হাতে পেলে টাকা দিন।</p>
+              </div>
             </div>
-          </div>
+          </section>
 
-          <div className="bg-white rounded-xl p-4">
-            <label
-              htmlFor="checkout-notes"
-              className="text-lg font-bold text-gray-900 mb-3 block"
-            >
+          <details className="rounded-2xl border border-[#dae4de] bg-white p-4 sm:p-5">
+            <summary className="flex min-h-9 cursor-pointer items-center justify-between gap-2 text-sm font-semibold text-[#173d39]">
               ডেলিভারি নোট (ঐচ্ছিক)
-            </label>
+            </summary>
+            <label htmlFor="checkout-notes" className="sr-only">ডেলিভারি নোট</label>
             <textarea
               id="checkout-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="যেমন: গেট বক্স থেকে ফোন করবেন..."
               rows={2}
-              className="block w-full rounded-lg border-2 border-gray-200 px-4 py-3 text-base text-gray-900 focus:border-teal-500 focus:outline-none resize-none"
+              className="mt-2 block w-full rounded-lg border-2 border-gray-200 px-4 py-3 text-base text-gray-900 focus:border-teal-500 focus:outline-none resize-none"
             />
-          </div>
+          </details>
 
           {/* Section 3: Coupon Code */}
-          <div className="bg-white rounded-xl p-4">
-            <h2 className="text-lg font-bold text-gray-900 mb-4">
+          <details className="rounded-2xl border border-[#dae4de] bg-white p-4 sm:p-5">
+            <summary className="min-h-9 cursor-pointer text-sm font-semibold text-[#173d39]">
               {settings.couponSectionTitleBn}
-            </h2>
+            </summary>
 
-            <div className="flex gap-2">
+            <div className="mt-2 flex gap-2">
               <input
                 type="text"
                 value={couponCode}
                 onChange={(e) => setCouponCode(e.target.value)}
                 placeholder={settings.couponPlaceholderBn}
-                className="flex-1 rounded-lg border-2 border-gray-200 px-4 py-3 text-base text-gray-900 focus:border-teal-500 focus:outline-none"
+                aria-label={settings.couponSectionTitleBn}
+                className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-3 text-base text-gray-900 focus:border-teal-500 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => void handleApplyCoupon()}
-                className="px-6 py-3 bg-white border-2 border-primary text-primary font-bold rounded-lg hover:bg-primary/5 hover:shadow-sm transition-all"
+                className="shrink-0 rounded-lg border border-[#a9c8bd] px-3 py-3 text-sm font-semibold text-[#11544e] hover:bg-[#eef6f2] sm:px-5"
               >
                 {settings.couponApplyBn}
               </button>
@@ -1006,52 +953,29 @@ export default function CheckoutPage() {
                 কুপন প্রযোজ্য: ছাড় ৳ {couponDiscount.toFixed(0)}
               </p>
             )}
+          </details>
+
           </div>
 
-          {/* Section 4: Order Summary (Collapsible) */}
-          <div className="bg-white rounded-xl">
+          <aside className="min-w-0 rounded-2xl border border-[#dae4de] bg-white" aria-label={settings.orderSummarySectionTitleBn}>
+            <div className="rounded-t-2xl border-b border-[#e9e3d7] bg-[#faf7ef] p-4 sm:p-5">
+              <h2 className="text-lg font-semibold text-[#173d39]">{settings.orderSummarySectionTitleBn}</h2>
+              <p className="mt-1 text-sm text-[#526561]">{itemCount.toLocaleString('bn-BD')}টি পণ্য</p>
+            </div>
             <button
               type="button"
-              onClick={() => setOrderSummaryExpanded(!orderSummaryExpanded)}
-              className="w-full flex items-center justify-between p-4"
+              aria-expanded={orderSummaryExpanded}
+              aria-controls="checkout-order-items"
+              onClick={() => setOrderSummaryExpanded((expanded) => !expanded)}
+              className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-2 text-left text-sm font-semibold text-[#11544e] sm:px-5"
             >
-              <h2 className="text-lg font-bold text-gray-900">
-                {settings.orderSummarySectionTitleBn} ({itemCount}টি আইটেম)
-              </h2>
-              <div className="flex items-center gap-3">
-                <span className="text-lg font-bold text-gray-900">
-                  ৳ {total.toFixed(0)}
-                </span>
-                {orderSummaryExpanded ? (
-                  <ChevronUp className="h-5 w-5 text-gray-500" />
-                ) : (
-                  <ChevronDown className="h-5 w-5 text-gray-500" />
-                )}
-              </div>
+              {orderSummaryExpanded ? 'পণ্যের তালিকা লুকান' : settings.viewDetailsBn}
+              {orderSummaryExpanded ? <ChevronUp aria-hidden="true" className="size-4" /> : <ChevronDown aria-hidden="true" className="size-4" />}
             </button>
-
-            {/* View Details Link */}
-            <div className="px-4 pb-2">
-              <button
-                type="button"
-                onClick={() => setOrderSummaryExpanded(!orderSummaryExpanded)}
-                className="flex items-center gap-1 text-teal-600 font-medium"
-              >
-                {orderSummaryExpanded ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
-                <span>{settings.viewDetailsBn}</span>
-              </button>
-            </div>
-
-            {/* Expanded Product List */}
-            {orderSummaryExpanded && (
-              <div className="border-t border-gray-100">
+            <div id="checkout-order-items" hidden={!orderSummaryExpanded} className="border-t border-[#e5ebe7]">
                 <div className="max-h-80 overflow-y-auto">
                   {items.map((item) => {
-                    const itemId = item.medicineId || item.productId || item.id;
+                    const itemId = getCartItemKey(item);
                     const mrp = item.mrp || item.price;
                     const hasDiscount = mrp > item.price;
 
@@ -1068,7 +992,7 @@ export default function CheckoutPage() {
                               alt={item.name}
                               fill
                               unoptimized
-                              className="object-cover"
+                              className="object-contain"
                               sizes="56px"
                             />
                           ) : (
@@ -1115,121 +1039,51 @@ export default function CheckoutPage() {
                     );
                   })}
                 </div>
-
-                {/* Price Breakdown */}
-                <div className="p-4 border-t border-gray-200 space-y-2.5">
-                  <div className="flex justify-between text-[15px]">
-                    <span className="text-gray-600 font-medium">সাবটোটাল</span>
-                    <span className="text-gray-900 font-bold">
-                      ৳ {total.toFixed(0)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-[15px]">
-                    <span className="text-gray-600 font-medium">
-                      ডেলিভারি ফি
-                    </span>
-                    <span className="text-gray-900 font-bold">
-                      ৳ {deliveryCharge.toFixed(0)}
-                    </span>
-                  </div>
-                  {couponDiscount > 0 && (
-                    <div className="flex justify-between text-[15px]">
-                      <span className="text-green-700 font-medium">
-                        কুপন ছাড়
-                      </span>
-                      <span className="text-green-700 font-bold">
-                        − ৳ {couponDiscount.toFixed(0)}
-                      </span>
-                    </div>
-                  )}
-                  {savings > 0 && (
-                    <div className="flex justify-between text-[15px]">
-                      <span className="text-green-600 font-medium">সেভিংস</span>
-                      <span className="text-green-600 font-bold">
-                        - ৳ {savings.toFixed(0)}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Grand Total Row */}
-                  <div className="flex justify-between items-center pt-3 mt-3 border-t border-dashed border-gray-300">
-                    <span className="text-lg font-bold text-gray-900">
-                      সর্বমোট:
-                    </span>
-                    <span className="text-xl font-extrabold text-primary">
-                      ৳ {grandTotal.toFixed(0)}
-                    </span>
-                  </div>
-                </div>
-                {/* Savings Highlight */}
-                {savings > 0 && (
-                  <div className="mx-4 mb-3 flex items-center justify-between rounded-xl bg-green-50 border border-green-100 px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-lg">🎉</span>
-                      <span className="text-sm font-semibold text-green-700">
-                        আপনি সাশ্রয় করছেন
-                      </span>
-                    </div>
-                    <span className="text-base font-extrabold text-green-700">
-                      ৳ {savings.toFixed(0)}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Desktop Order Button */}
-          <div className="hidden lg:block mt-6">
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full flex justify-center items-center gap-2 rounded-xl bg-cta py-4 font-bold tracking-wide text-white text-[19px] hover:bg-cta-dark disabled:bg-gray-400 disabled:cursor-not-allowed transition-all duration-300 hover:shadow-[0_4px_20px_rgba(249,115,22,0.3)] hover:-translate-y-1 active:translate-y-0"
-            >
-              {isLoading ? "অপেক্ষা করুন..." : settings.confirmButtonBn}
-            </button>
-
-            {/* Trust Indicators */}
-            <div className="mt-5 flex items-center justify-center gap-6 text-gray-500 text-sm font-medium">
-              <div className="flex items-center gap-1.5">
-                <Shield className="w-4 h-4 text-green-600" />
-                <span>নিরাপদ চেকআউট</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Truck className="w-4 h-4 text-primary" />
-                <span>দ্রুত ডেলিভারি</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Award className="w-4 h-4 text-orange-500" />
-                <span>১০০% আসল পণ্য</span>
-              </div>
             </div>
-          </div>
+            <dl className="space-y-3 border-t border-[#e5ebe7] p-4 text-sm sm:p-5">
+              <div className="flex justify-between gap-3">
+                <dt className="text-[#526561]">পণ্যের মোট</dt>
+                <dd className="font-semibold text-[#173d39]">৳ {total.toFixed(0)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-[#526561]">ডেলিভারি ফি</dt>
+                <dd className="text-right font-semibold text-[#173d39]">
+                  {qualifiesForFreeDelivery ? 'ফ্রি' : selectedZoneData ? `৳ ${deliveryCharge.toFixed(0)}` : 'ঠিকানা বাছুন'}
+                </dd>
+              </div>
+              {couponDiscount > 0 && (
+                <div className="flex justify-between gap-3 text-teal-800">
+                  <dt>কুপন ছাড়</dt>
+                  <dd className="font-semibold">− ৳ {couponDiscount.toFixed(0)}</dd>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-3 border-t border-[#dae4de] pt-3">
+                <dt className="font-semibold text-[#173d39]">{selectedZoneData || qualifiesForFreeDelivery ? 'সর্বমোট' : 'ডেলিভারি ছাড়া মোট'}</dt>
+                <dd className="shrink-0 text-xl font-bold tabular-nums text-[#11544e]">৳ {grandTotal.toFixed(0)}</dd>
+              </div>
+              {savings > 0 && (
+                <div className="flex justify-between gap-3 text-teal-800">
+                  <dt>এই অর্ডারে সাশ্রয়</dt>
+                  <dd className="font-semibold">৳ {savings.toFixed(0)}</dd>
+                </div>
+              )}
+            </dl>
+            <div className="hidden px-5 pb-5 lg:block">
+              <button type="submit" disabled={isLoading} className="min-h-12 w-full rounded-xl bg-[#11544e] px-4 py-3 font-bold text-white hover:bg-[#093f3a] disabled:cursor-not-allowed disabled:opacity-60">
+                {isLoading ? "অপেক্ষা করুন..." : settings.confirmButtonBn}
+              </button>
+            </div>
+          </aside>
         </div>
 
-        {/* Mobile Sticky Footer */}
-        <div
-          className="fixed bottom-0 left-0 right-0 z-[100] bg-[#1a1a2e] lg:hidden"
-          style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
-        >
-          {savings > 0 && (
-            <div className="flex items-center justify-center gap-1.5 bg-green-600 py-1.5 text-xs text-white font-medium">
-              <span>🎉</span>
-              <span>আপনি ৳{savings.toFixed(0)} সাশ্রয় করছেন এই অর্ডারে!</span>
+        <div className="fixed inset-x-0 bottom-0 z-50 border-t border-[#dae4de] bg-white shadow-[0_-6px_24px_rgba(23,61,57,0.08)] lg:hidden"
+          style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
+          <div className="mx-auto grid max-w-xl grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] items-center gap-3 px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-xs text-[#526561]">{selectedZoneData || qualifiesForFreeDelivery ? 'সর্বমোট' : 'ডেলিভারি ছাড়া মোট'}</p>
+              <p className="text-lg font-bold tabular-nums text-[#173d39]">৳ {grandTotal.toFixed(0)}</p>
             </div>
-          )}
-          <div className="flex items-center justify-between px-4 py-4">
-            <div>
-              <p className="text-gray-400 text-xs">সর্বমোট</p>
-              <span className="text-white text-xl font-extrabold">
-                ৳ {grandTotal.toFixed(0)}
-              </span>
-            </div>
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="px-8 py-3 bg-cta text-white font-bold rounded-xl hover:bg-cta-dark disabled:bg-gray-500 disabled:cursor-not-allowed transition-all duration-300 hover:shadow-[0_4px_12px_rgba(249,115,22,0.3)] active:scale-95"
-            >
+            <button type="submit" disabled={isLoading} className="min-h-12 rounded-xl bg-[#11544e] px-2 py-2 text-center text-sm font-bold text-white hover:bg-[#093f3a] disabled:cursor-not-allowed disabled:opacity-60">
               {isLoading ? "অপেক্ষা করুন..." : settings.confirmButtonBn}
             </button>
           </div>
