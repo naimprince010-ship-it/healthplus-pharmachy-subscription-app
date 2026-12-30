@@ -15,7 +15,7 @@ import { ProductSections } from "@/components/product-detail/ProductSections";
 import { getBasicSettings } from "@/lib/settings-server";
 import { ProductImagePanel } from "@/components/product-detail/ProductImagePanel";
 import { ProductPurchasePanel } from "@/components/product-detail/ProductPurchasePanel";
-import { ProductWhatsAppLink } from "@/components/product-detail/ProductWhatsAppLink";
+import { WhatsAppOrderLink } from "@/components/WhatsAppOrderLink";
 import { ProductMobileHeader } from "@/components/product-detail/ProductMobileHeader";
 import { FrequentlyBoughtTogether } from "@/components/product-detail/FrequentlyBoughtTogether";
 import { RecentlyViewed } from "@/components/product-detail/RecentlyViewed";
@@ -465,7 +465,8 @@ export default async function ProductPage({ params }: Props) {
           </div>
           <ProductSections key={p.id} sections={sections} />
           {wa && (
-            <ProductWhatsAppLink
+            <WhatsAppOrderLink
+              variant="product"
               href={`https://api.whatsapp.com/send?phone=${wa}&text=${message}`}
             />
           )}

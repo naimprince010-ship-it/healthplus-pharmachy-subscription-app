@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
-import { Banknote, Check, Copy, MessageCircle, ShieldCheck, Wallet } from 'lucide-react'
+import { ArrowUpRight, Check, Copy, MessageCircle } from 'lucide-react'
 import { HeroBannerSlider, type HeroBanner } from '@/components/HeroBannerSlider'
 import { SectionSlider } from '@/components/SectionSlider'
 import { trackWhatsAppClick } from '@/lib/trackEvent'
@@ -22,12 +22,6 @@ interface DesktopHomeProps {
   whatsappNumber: string
   curated: CuratedHomeData
 }
-const BENEFITS = [
-  { label: 'ক্যাশ অন ডেলিভারি', icon: Banknote },
-  { label: 'বিকাশ পেমেন্ট', icon: Wallet },
-  { label: 'অরিজিনাল পণ্য', icon: ShieldCheck },
-]
-
 function OfferHero({ offer }: { offer: HomeOffer | null }) {
   const [copied, setCopied] = useState(false)
   const copyCode = async () => {
@@ -37,34 +31,34 @@ function OfferHero({ offer }: { offer: HomeOffer | null }) {
     window.setTimeout(() => setCopied(false), 2000)
   }
   return (
-    <div className="flex min-h-[340px] items-center gap-4 overflow-hidden rounded-[22px] bg-[#FCE8EC] px-9 py-10">
-      <div className="flex min-w-0 flex-[1_1_300px] flex-col justify-center">
+    <div className="grid min-h-[380px] grid-cols-2 overflow-hidden rounded-[22px] bg-[#f8f4ea]">
+      <div className="flex min-w-0 flex-col justify-center px-7 py-8 xl:px-10">
       {offer && <span className="w-fit rounded-full bg-white px-4 py-2 text-sm font-bold text-[#BE185D] shadow-sm">নতুন কাস্টমার অফার</span>}
-      <h1 className={`${offer ? 'mt-5' : ''} max-w-[460px] text-[38px] font-bold leading-[1.2] text-purchase-hover`}>
-        {offer ? <>প্রথম অর্ডারে <span className="text-[#BE185D]">{offer.percentage}% ছাড়</span></> : 'অরিজিনাল কসমেটিক্স আর দৈনন্দিন বাজার'}
+      <h1 className={`${offer ? 'mt-5' : ''} text-[clamp(1.8rem,3.7vw,3.3rem)] font-bold leading-[1.15] text-purchase-hover`}>
+        {offer ? <>প্রথম অর্ডারে <span className="text-[#BE185D]">{offer.percentage}% ছাড়</span></> : <>আপনার বিউটি রুটিন,<br /><span className="text-[#267365]">Halalzi-তে</span></>}
       </h1>
       {offer && (
-        <div className="mt-6 flex w-fit items-center gap-3 rounded-xl border-2 border-dashed border-[#BE185D] bg-white/70 px-4 py-3">
+        <div className="mt-6 flex w-fit flex-wrap items-center gap-3 rounded-xl border border-dashed border-[#BE185D] bg-white/70 px-4 py-3">
           <span className="font-bold text-slate-800">কোড: {offer.code}</span>
           <button type="button" onClick={copyCode} className="flex min-h-11 min-w-[126px] items-center justify-center gap-2 rounded-lg bg-white px-3 text-sm font-semibold text-[#BE185D] shadow-sm" aria-label="কুপন কোড কপি করুন" aria-live="polite">
             {copied ? <>কপি হয়েছে <Check className="h-4 w-4" /></> : <><Copy className="h-4 w-4" />কপি</>}
           </button>
         </div>
       )}
-      <div className="mt-6 flex items-center gap-5">
-        <Link href="/products" className="inline-flex min-h-11 items-center rounded-xl bg-offer px-6 py-3 font-bold text-white shadow-sm transition hover:bg-orange-800">এখনই কিনুন</Link>
-        <span className="text-sm font-medium text-purchase-hover">ক্যাশ অন ডেলিভারি · অরিজিনাল পণ্য</span>
+      <div className="mt-6">
+        <Link href="/products" className="inline-flex min-h-11 items-center gap-3 rounded-full bg-purchase-hover px-5 py-3 font-bold text-white hover:bg-purchase">
+          বিউটি কালেকশন দেখুন <ArrowUpRight aria-hidden="true" size={17} className="shrink-0" />
+        </Link>
       </div>
       </div>
-      <div className="flex min-w-0 flex-[1_1_220px] items-center justify-center">
+      <div className="relative min-w-0">
         <Image
           src="/halalzi-beauty-hero.webp"
           unoptimized
           alt=""
-          width={640}
-          height={640}
-          sizes="(max-width: 1200px) 260px, 320px"
-          className="aspect-square w-full max-w-[320px] rounded-3xl object-cover"
+          fill
+          sizes="(max-width: 1279px) 50vw, 39vw"
+          className="object-cover object-[center_43%]"
         />
       </div>
     </div>
@@ -76,26 +70,35 @@ export function DesktopHome({ homeSections, heroBanners = [], offer, hotline, wh
   const hasOrderContact = Boolean(hotline || cleanWhatsApp)
   const fallbackHero = <OfferHero offer={offer} />
   const orderCard = hasOrderContact ? (
-    <div className="hidden h-full flex-col justify-center rounded-3xl border border-orange-100 bg-orange-50 p-7 xl:flex">
-          <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-offer text-white"><MessageCircle className="h-6 w-6" /></span>
-          <span className="text-[19px] font-bold leading-snug text-purchase-hover">কল বা <span className="whitespace-nowrap">WhatsApp-এ</span> অর্ডার</span>
-          <span className="mt-1.5 text-sm leading-relaxed text-purchase-muted">অনলাইনে অর্ডার করতে অসুবিধা? প্রোডাক্টের নাম বা ছবি পাঠান, আমরা অর্ডার করে দেব।</span>
-          <div className="mt-5 flex flex-wrap gap-2">
-            {hotline && <a href={`tel:${hotline}`} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-offer px-4 font-bold text-white">কল করুন</a>}
-            {cleanWhatsApp && <a href={`https://api.whatsapp.com/send?phone=${cleanWhatsApp}`} target="_blank" rel="noreferrer" onClick={() => trackWhatsAppClick('home_desktop_order_card')} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-purchase bg-white px-4 font-bold text-purchase">WhatsApp</a>}
-          </div>
-    </div>
+    <aside className="hidden h-full flex-col justify-center rounded-[22px] bg-[#0c4038] bg-[radial-gradient(ellipse_at_top_right,#206d60,transparent_65%)] p-7 text-[#fffcf4] xl:flex">
+      <span className="mb-5 grid size-11 place-items-center rounded-full border border-[#89b2a0] text-[#f1dfb5]">
+        <MessageCircle aria-hidden="true" size={20} />
+      </span>
+      <h2 className="text-[30px] font-bold leading-tight">অর্ডারে সাহায্য লাগবে?</h2>
+      <p className="mt-2 text-[15px] leading-relaxed text-[#e0eee7]">
+        {cleanWhatsApp ? 'পণ্যের নাম বা ছবি পাঠান। অর্ডার করতে আমরা সাহায্য করব।' : 'অর্ডারে সহায়তার জন্য আমাদের ফোন করুন।'}
+      </p>
+      <div className="mt-6 grid gap-2">
+        {cleanWhatsApp && (
+          <a href={`https://api.whatsapp.com/send?phone=${cleanWhatsApp}`} target="_blank" rel="noreferrer" onClick={() => trackWhatsAppClick('home_desktop_order_card')} className="flex min-h-11 items-center justify-between gap-2 rounded-full bg-[#faf3df] px-4 font-semibold text-[#143f36] hover:bg-white">
+            WhatsApp-এ লিখুন <ArrowUpRight aria-hidden="true" size={16} className="shrink-0" />
+          </a>
+        )}
+        {hotline && (
+          <a href={`tel:${hotline}`} className={cleanWhatsApp ? 'inline-flex min-h-11 w-fit items-center px-1 underline underline-offset-4' : 'flex min-h-11 items-center justify-center rounded-full bg-[#faf3df] px-4 font-semibold text-[#143f36] hover:bg-white'}>
+            ফোন করুন
+          </a>
+        )}
+      </div>
+    </aside>
   ) : null
   return (
     <>
       <section className="bg-white px-4 py-6">
-        <div className={hasOrderContact ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_230px] xl:gap-5' : ''}>
+        <div className={hasOrderContact ? 'xl:grid xl:grid-cols-[minmax(0,3.3fr)_minmax(235px,1fr)] xl:gap-5' : ''}>
           {heroBanners.length > 0 ? <HeroBannerSlider banners={heroBanners} interval={4500} fallback={fallbackHero} /> : fallbackHero}
           {orderCard}
         </div>
-      </section>
-      <section className="grid grid-cols-3 gap-3 bg-white px-4 pb-6">
-        {BENEFITS.map(({ label, icon: Icon }) => <div key={label} className="flex h-[72px] items-center justify-center gap-2 rounded-2xl border border-store-line bg-purchase-soft px-3 text-sm font-bold text-purchase-hover"><Icon className="h-4 w-4" />{label}</div>)}
       </section>
       <FlashSaleHomeSection products={curated.flashSale} endsAt={curated.flashSaleEndsAt} serverNow={curated.serverNow} />
       <SkinTypeHomeSection skinTypes={curated.skinTypes} />

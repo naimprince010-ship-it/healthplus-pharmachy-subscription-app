@@ -11,12 +11,13 @@ import {
   ChevronDown,
   Loader2,
   MapPin,
-  MessageCircle,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useCart } from "@/contexts/CartContext";
+import { HalalziWordmark } from "./HalalziWordmark";
 import { WhatsAppIcon } from "./icons/WhatsAppIcon";
+import { WhatsAppOrderLink } from "./WhatsAppOrderLink";
 import { CartDrawer } from "./CartDrawer";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import {
@@ -291,9 +292,8 @@ export function MedEasyHeader({
         </div>
         <div className={headerContainer}>
           <div className="flex h-12 items-center justify-between gap-2 text-white md:hidden">
-            <Link href="/" aria-label="Halalzi হোম" className="flex min-h-11 shrink-0 items-center gap-2">
-              <span className="grid size-8 place-content-center rounded-[11px] bg-white text-lg font-bold leading-none text-purchase">H</span>
-              <strong className="text-xl font-bold tracking-tight">Halalzi</strong>
+            <Link href="/" aria-label="Halalzi হোম" className="flex min-h-11 shrink-0 items-center rounded-sm">
+              <HalalziWordmark />
             </Link>
             <button
               type="button"
@@ -319,52 +319,19 @@ export function MedEasyHeader({
               </a>
             )}
           </div>
-          <div className="flex items-center justify-between gap-2 pb-2.5 md:h-16 md:gap-4 md:pb-0 lg:h-[72px]">
-            {/* Logo */}
+          <div className="flex items-center justify-between gap-2 pb-2.5 md:h-16 md:pb-0 lg:h-[72px] lg:gap-4">
             <Link
               prefetch
               href="/"
-              className="hidden min-h-11 items-center gap-2 flex-shrink-0 group md:flex"
+              aria-label="Halalzi হোম"
+              className="hidden min-h-11 shrink-0 items-center rounded-sm text-purchase-hover md:flex"
             >
-              {/* Icon badge */}
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purchase transition-transform duration-200 group-hover:scale-105">
-                <span className="text-lg font-bold text-white">H</span>
-              </div>
-
-              {/* Brand name + tagline */}
-              <div className="hidden sm:flex flex-col leading-none">
-                <span
-                  className="font-extrabold tracking-tight transition-opacity group-hover:opacity-90"
-                  style={{
-                    fontSize: "1.2rem",
-                    letterSpacing: "-0.02em",
-                    color: "#173F3B",
-                  }}
-                >
-                  Halalzi
-                  <span
-                    className="text-purchase"
-                    style={{
-                      fontWeight: 500,
-                      fontSize: "0.75rem",
-                      marginLeft: "2px",
-                    }}
-                  >
-                    .com
-                  </span>
-                </span>
-                <span
-                  className="text-[10px] font-medium tracking-wide text-purchase-muted"
-                  style={{ marginTop: "1px" }}
-                >
-                  বিউটি ও দৈনন্দিন বাজার
-                </span>
-              </div>
+              <HalalziWordmark />
             </Link>
 
             {/* Desktop Search Bar */}
             <div
-              className="mx-4 hidden max-w-[680px] flex-1 md:flex"
+              className="mx-1 hidden min-w-0 max-w-[680px] flex-1 md:flex lg:mx-4"
               ref={searchContainerRef}
             >
               <form onSubmit={handleSearch} className="relative w-full">
@@ -377,7 +344,7 @@ export function MedEasyHeader({
                     suggestions.length > 0 && setShowSuggestions(true)
                   }
                   placeholder={searchPlaceholder}
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-5 pr-12 text-gray-900 placeholder:text-purchase-muted focus:border-purchase focus:bg-white focus:outline-none focus:ring-2 focus:ring-purchase"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-3 pr-12 text-gray-900 placeholder-shown:text-ellipsis placeholder:text-purchase-muted focus:border-purchase focus:bg-white focus:outline-none focus:ring-2 focus:ring-purchase max-lg:placeholder:text-sm lg:pl-5"
                 />
                 <button
                   type="submit"
@@ -464,18 +431,13 @@ export function MedEasyHeader({
             </button>
 
             {/* Right Side Actions */}
-            <div className="hidden items-center gap-2 md:flex sm:gap-4">
+            <div className="hidden items-center gap-2 md:flex lg:gap-4">
               {cleanWhatsApp && (
-                <a
+                <WhatsAppOrderLink
+                  variant="header"
                   href={`https://api.whatsapp.com/send?phone=${cleanWhatsApp}`}
-                  target="_blank"
-                  rel="noreferrer"
                   onClick={() => trackWhatsAppClick("header_desktop")}
-                  className="hidden min-h-11 items-center gap-2 rounded-xl border border-purchase px-3 text-sm font-bold text-purchase transition hover:bg-teal-50 md:inline-flex"
-                >
-                  <MessageCircle className="h-4 w-4" />
-                  WhatsApp-এ অর্ডার
-                </a>
+                />
               )}
               {/* Cart - Desktop only */}
               <button
