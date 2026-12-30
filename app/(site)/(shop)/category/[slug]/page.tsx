@@ -2,7 +2,8 @@ import { prisma } from '@/lib/prisma'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { ProductCard } from '@/components/ProductCard'
-import { categoryPlaceholderLetter } from '@/lib/category-placeholder'
+import Image from 'next/image'
+import { resolveCategoryPhotoKey } from '@/components/icons/CategoryPhotos'
 import { getStorefrontImageUrl } from '@/lib/image-url'
 import type { Metadata } from 'next'
 import type { Prisma } from '@prisma/client'
@@ -101,7 +102,22 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     notFound()
   }
 
+  const photoKey = resolveCategoryPhotoKey(category.slug, category.name)
   const categoryImageUrl = getStorefrontImageUrl(category.imageUrl)
+    || (photoKey === 'all' ? null : `/category-photos/${photoKey}.webp`)
+  const showMedicine = isMedicineShopEnabled()
+  const showGrocery = isGroceryShopEnabled()
+  const subcategories = await prisma.category.findMany({
+    where: {
+      parentCategoryId: category.id,
+      isActive: true,
+      ...(showMedicine ? {} : { isMedicineCategory: false }),
+      ...(showGrocery ? {} : { slug: { not: GROCERY_CATEGORY_SLUG } }),
+    },
+    select: { name: true, slug: true },
+    orderBy: [{ name: 'asc' }, { slug: 'asc' }],
+    take: 6,
+  })
 
   // Find ALL descendant categories recursively (not just direct children)
   // This allows parent categories (like "Women's Choice") to show products from all nested subcategories
@@ -188,7 +204,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     flashSaleEnd?: Date | null
   }> = []
 
-  let orderBy: any = [
+  let orderBy: (Prisma.ProductOrderByWithRelationInput & Prisma.MedicineOrderByWithRelationInput)[] = [
     { isFeatured: 'desc' },
     { createdAt: 'desc' },
   ]
@@ -395,38 +411,30 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           {/* Category Header */}
           <div className="mb-8">
             <nav className="mb-4 text-sm text-gray-500">
-              <Link href="/" className="hover:text-teal-600">Home</Link>
+              <Link href="/" className="hover:text-teal-600">হোম</Link>
               <span className="mx-2">/</span>
               <span className="text-gray-900">{category.name}</span>
             </nav>
 
-            <div className="flex items-center gap-4">
-              {categoryImageUrl ? (
-                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg">
-                  <img
-                    src={categoryImageUrl}
-                    alt={category.name}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-              ) : (
-                <div
-                  className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-teal-100 ring-2 ring-teal-200/80"
-                  aria-hidden
-                >
-                  <span className="text-2xl font-bold text-teal-700">
-                    {categoryPlaceholderLetter(category.name)}
-                  </span>
-                </div>
-              )}
-              <div>
-                <h1 className="text-xl sm:text-3xl font-bold text-gray-900">{guide?.heading ?? `${category.name} এর দাম এবং অফার`}</h1>
-                {guide ? (
-                  <p className="mt-1 text-gray-600">{guide.description}</p>
-                ) : category.description ? (
-                  <p className="mt-1 text-gray-600">{category.description}</p>
-                ) : (
-                  <p className="mt-1 text-gray-600">অরিজিনাল {category.name} পণ্য অনলাইনে কিনুন সেরা দামে। বিকাশ ডিসকাউন্ট অফার, ফ্রি ডেলিভারি প্রোডাক্ট এবং দ্রুততম ডেলিভারি।</p>
+            <section className={`overflow-hidden rounded-[20px] bg-[#f7f3e9] ${categoryImageUrl ? 'grid md:grid-cols-[3fr_2fr]' : ''}`}>
+              <div className="min-w-0 px-5 py-6 sm:p-8 lg:p-10">
+                <h1 className="font-serif text-[clamp(2rem,4vw,4rem)] leading-tight tracking-tight text-purchase-hover [overflow-wrap:anywhere]">
+                  {guide?.heading ?? category.name}
+                </h1>
+                <p className="mt-2 max-w-prose text-sm text-purchase-muted sm:text-base">
+                  {guide?.description || category.description?.trim()
+                    || (photoKey === 'hair' && category.slug === 'hair-care'
+                      ? 'চুলের যত্নে শ্যাম্পু, কন্ডিশনার ও হেয়ার সিরাম।'
+                      : `${category.name} কালেকশনের পণ্য দেখুন।`)}
+                </p>
+                {subcategories.length > 0 && (
+                  <nav aria-label="সাবক্যাটাগরি" className="mt-4 flex flex-wrap gap-2">
+                    {subcategories.map(child => (
+                      <Link key={child.slug} href={`/category/${child.slug}`} className="inline-flex min-h-10 items-center rounded-full border border-[#c7d4c8] bg-white/60 px-4 text-sm font-semibold text-purchase-hover hover:bg-white">
+                        {child.name}
+                      </Link>
+                    ))}
+                  </nav>
                 )}
                 {serumStartingPrice !== null && (
                   <p className="mt-2 text-sm font-semibold text-teal-800">
@@ -436,7 +444,12 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
                   </p>
                 )}
               </div>
-            </div>
+              {categoryImageUrl && (
+                <div className="relative hidden min-h-[220px] md:block">
+                  <Image src={categoryImageUrl} alt="" fill unoptimized sizes="40vw" className="object-cover object-[center_45%]" />
+                </div>
+              )}
+            </section>
 
             {guide && (
               <form action={`/category/${slug}`} className="mt-5 flex flex-wrap items-end gap-3">
@@ -482,7 +495,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             )}
             <CategorySortBar 
               totalItems={items.length} 
-              label={guide ? 'টি পণ্য দেখানো হচ্ছে' : category.isMedicineCategory ? 'medicines found' : 'products found'}
+              label={category.isMedicineCategory ? 'টি ওষুধ' : 'টি পণ্য'}
             />
           </div>
 

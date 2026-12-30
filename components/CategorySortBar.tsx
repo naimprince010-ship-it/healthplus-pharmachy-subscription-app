@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
-import { ArrowUpDown } from 'lucide-react'
+const bengaliNumber = new Intl.NumberFormat('bn-BD')
 
 export function CategorySortBar({ totalItems, label = 'items' }: { totalItems: number, label?: string }) {
   const router = useRouter()
@@ -17,29 +17,29 @@ export function CategorySortBar({ totalItems, label = 'items' }: { totalItems: n
     } else {
       params.set('sort', e.target.value)
     }
-    router.push(`${pathname}?${params.toString()}`)
+    const query = params.toString()
+    router.push(query ? `${pathname}?${query}` : pathname)
   }
 
   return (
-    <div className="flex items-center justify-between mt-4 bg-gray-50 p-2 sm:p-3 rounded-xl border border-gray-100 shadow-sm">
-      <div className="text-sm text-gray-600 font-semibold px-2">
-        {totalItems} {label}
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-b border-store-line pb-3">
+      <div className="text-sm font-semibold text-purchase-hover">
+        {bengaliNumber.format(totalItems)}{label.startsWith('টি') ? '' : ' '}{label}
       </div>
       <div className="flex items-center gap-2">
-        <label htmlFor="mobile-sort" className="flex items-center gap-1.5 text-sm text-gray-600 font-medium">
-          <ArrowUpDown className="h-4 w-4" />
-          <span className="hidden sm:inline">Sort:</span>
+        <label htmlFor="category-sort" className="text-sm font-medium text-purchase-muted">
+          সাজান
         </label>
         <select
-          id="mobile-sort"
+          id="category-sort"
           value={currentSort}
           onChange={handleSortChange}
-          className="text-sm bg-white border border-gray-200 rounded-lg py-1.5 px-3 focus:ring-teal-500 focus:border-teal-500 outline-none shadow-sm cursor-pointer"
+          className="min-h-11 cursor-pointer rounded-lg border border-store-line bg-white px-3 text-sm text-purchase-hover"
         >
-          <option value="default">Default</option>
-          <option value="price_asc">Price: Low to High</option>
-          <option value="price_desc">Price: High to Low</option>
-          <option value="newest">Newest First</option>
+          <option value="default">ডিফল্ট</option>
+          <option value="price_asc">দাম কম থেকে বেশি</option>
+          <option value="price_desc">দাম বেশি থেকে কম</option>
+          <option value="newest">নতুন পণ্য আগে</option>
         </select>
       </div>
     </div>
