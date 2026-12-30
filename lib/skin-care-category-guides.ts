@@ -31,7 +31,7 @@ const categoryGuides: Record<string, CategoryGuide> = {
   serum: {
     catalogTerms: ['face serum', 'facial serum', 'glow serum', 'vitamin c serum', 'niacinamide serum', 'hyaluronic acid serum'],
     heading: 'ফেস সিরামের দাম',
-    title: 'ফেস সিরামের দাম ও স্টক বাংলাদেশে | Halalzi',
+    title: 'ফেস সিরামের দাম বাংলাদেশে – স্টক দেখুন | Halalzi',
     description: 'ফেস সিরাম কিনতে Halalzi-তে দাম, প্যাক সাইজ ও ব্র্যান্ড তুলনা করুন। ভিটামিন C, নিয়াসিনামাইড ও হায়ালুরোনিক অ্যাসিড সিরামের মধ্যে শুধু স্টকে থাকা পণ্যও দেখুন।',
     guideHeading: 'সিরামের দাম ও প্যাক সাইজ কীভাবে তুলনা করবেন',
     points: [
