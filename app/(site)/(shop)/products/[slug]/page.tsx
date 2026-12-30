@@ -53,12 +53,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { robots: { index: false, follow: false } };
   const { pilot, useReviewedMeta, description: intro } = productPageCopy(p);
   const title =
+    pilot?.searchTitle ||
     p.seoTitle?.trim() ||
     (pilot ? `${p.name} | Halalzi` : `${p.name} — দাম ও বিস্তারিত | Halalzi`);
   const savedMeta = p.seoDescription?.trim();
   const oldMeta =
     p.name + " এর দাম ও স্টকের তথ্য দেখুন। Halalzi থেকে অনলাইনে অর্ডার করুন।";
   const description =
+    pilot?.searchDescription ||
     (useReviewedMeta &&
       (!savedMeta || savedMeta === oldMeta) &&
       p.name + "। " + intro) ||

@@ -292,6 +292,8 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     orderBy = [{ sellingPrice: 'desc' }]
   } else if (sort === 'newest') {
     orderBy = [{ createdAt: 'desc' }]
+  } else if (slug === 'serum' && !category.isMedicineCategory) {
+    orderBy = [{ inStock: 'desc' }, ...orderBy]
   }
 
   if (category.isMedicineCategory) {

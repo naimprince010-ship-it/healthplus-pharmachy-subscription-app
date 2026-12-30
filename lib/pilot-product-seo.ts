@@ -2,6 +2,8 @@ import { catalogBatchSeo } from './product-seo-catalog-batches'
 
 type PilotProduct = {
   size?: string
+  searchTitle?: string
+  searchDescription?: string
   description: string
   verifiedDetails?: string
   source?: string
@@ -43,10 +45,20 @@ const pilotProducts: Record<string, PilotProduct> = {
   '8851932353885': { size: '300 ml', description: 'Sunsilk Smooth & Manageable শ্যাম্পুর ৩০০ মি.লি. প্যাক। এটি Smooth & Manageable ভ্যারিয়েন্ট।' },
   '8851932355162': { size: '300 ml', description: 'Sunsilk Hair Fall Solution শ্যাম্পুর ৩০০ মি.লি. প্যাক। এটি Hair Fall Solution নামে তালিকাভুক্ত ভ্যারিয়েন্ট।' },
   '8851932355131': { size: '300 ml', description: 'Sunsilk Black Shine শ্যাম্পুর ৩০০ মি.লি. প্যাক। এটি Sunsilk-এর Black Shine ভ্যারিয়েন্ট।' },
-  '8909106093744': { size: '400 ml', description: 'Vaseline Cocoa Glow No-sticky Lotion-এর ৪০০ মি.লি. প্যাক। ভ্যাসলিনের বডি লোশনের মধ্যে কোকো গ্লো ভ্যারিয়েন্ট খুঁজলে এই প্যাকটি দেখুন।' },
+  '8909106093744': {
+    size: '400 ml',
+    description: 'Vaseline Cocoa Glow No-sticky Lotion-এর ৪০০ মি.লি. প্যাক। ভ্যাসলিনের বডি লোশনের মধ্যে কোকো গ্লো ভ্যারিয়েন্ট খুঁজলে এই প্যাকটি দেখুন।',
+    searchTitle: 'Vaseline Cocoa Glow Body Lotion 400ml দাম | Halalzi',
+    searchDescription: 'ভ্যাসলিন কোকো গ্লো নন-স্টিকি বডি লোশন ৪০০ মি.লি. (বারকোড 8909106093744)। Halalzi-তে বর্তমান দাম, প্যাকের ছবি ও স্টক দেখে অর্ডার করুন।',
+  },
   '8901247579965': { size: '115 ml', description: 'Streax Shine With Walnut Oil Hair Serum-এর ১১৫ মি.লি. প্যাক। এটি ওয়ালনাট অয়েল হেয়ার সিরামের ভ্যারিয়েন্ট।' },
   '8906042180699': { size: '15 g', description: 'Ubik Lipzlite Lip Lightening Cream-এর ১৫ গ্রাম প্যাক। এটি ঠোঁটের জন্য তৈরি লিপ ক্রিম।' },
-  '8909106093553': { size: '400 ml', description: 'Vaseline Deep Moisture Non-sticky Lotion-এর ৪০০ মি.লি. প্যাক। এই পণ্যটি ভ্যাসলিনের ডিপ ময়েশ্চার বডি লোশন ভ্যারিয়েন্ট।' },
+  '8909106093553': {
+    size: '400 ml',
+    description: 'Vaseline Deep Moisture Non-sticky Lotion-এর ৪০০ মি.লি. প্যাক। এই পণ্যটি ভ্যাসলিনের ডিপ ময়েশ্চার বডি লোশন ভ্যারিয়েন্ট।',
+    searchTitle: 'Vaseline Deep Moisture Body Lotion 400ml দাম | Halalzi',
+    searchDescription: 'ভ্যাসলিন ডিপ ময়েশ্চার নন-স্টিকি বডি লোশন ৪০০ মি.লি. (বারকোড 8909106093553)। Halalzi-তে বর্তমান দাম, প্যাকের ছবি ও স্টক দেখে অর্ডার করুন।',
+  },
   '6903071025054': { size: '30 ml', description: 'BOB Flawless Smooth Illuminating Long Wear Moist Foundation-এর পরিমাণ ৩০ মি.লি.। অর্ডারের আগে প্যাকের ছবিতে ভ্যারিয়েন্টের নাম মিলিয়ে নিন।' },
   '4005808890590': { size: '100 ml', description: 'Nivea Refreshingly Soft Moisturizing Cream-এর ১০০ মি.লি. প্যাক। নিভিয়ার Soft ময়েশ্চারাইজিং ক্রিমের এই সাইজটি দেখে অর্ডার করুন।' },
   '8909106027893': { size: '100 ml', description: 'Pond’s Hydra Miracle with Cera Hyamino Light Moisturiser-এর ১০০ মি.লি. প্যাক। একই ময়েশ্চারাইজারের ছোট প্যাকও আছে, তাই অর্ডারের আগে সাইজ মিলিয়ে নিন।' },
