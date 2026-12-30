@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { isMembershipPaymentStorageReady } from '@/lib/membership-payment-storage'
 import { DELIVERY_MEMBERSHIP, getMembershipBkashNumber } from '@/lib/delivery-membership'
 
 const bodySchema = z.object({
@@ -12,7 +13,7 @@ const bodySchema = z.object({
 export async function POST(request: NextRequest) {
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: 'লগইন করুন।' }, { status: 401 })
-  if (!getMembershipBkashNumber()) {
+  if (!getMembershipBkashNumber() || !(await isMembershipPaymentStorageReady())) {
     return NextResponse.json({ error: 'মেম্বারশিপের পেমেন্ট এখন চালু নেই।' }, { status: 503 })
   }
 

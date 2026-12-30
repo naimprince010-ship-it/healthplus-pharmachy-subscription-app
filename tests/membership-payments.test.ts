@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { isMembershipPaymentStorageReady } from '@/lib/membership-payment-storage'
 import { reviewMembershipPayment } from '@/lib/review-membership-payment'
 
 const tx = vi.hoisted(() => ({
@@ -7,8 +8,10 @@ const tx = vi.hoisted(() => ({
   userMembership: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
 }))
 
+const queryRaw = vi.hoisted(() => vi.fn())
+vi.mock('server-only', () => ({}))
 vi.mock('@/lib/prisma', () => ({
-  prisma: { $transaction: (work: (db: typeof tx) => unknown) => work(tx) },
+  prisma: { $queryRaw: queryRaw, $transaction: (work: (db: typeof tx) => unknown) => work(tx) },
 }))
 
 describe('manual membership payment approval', () => {
@@ -46,5 +49,13 @@ describe('manual membership payment approval', () => {
     expect(await reviewMembershipPayment('payment', 'admin', 'verify')).toBe(false)
     expect(tx.membershipPlan.upsert).not.toHaveBeenCalled()
     expect(tx.userMembership.create).not.toHaveBeenCalled()
+  })
+})
+
+describe('membership rollout readiness', () => {
+  it('reports payment storage unavailable before migration and ready after migration', async () => {
+    queryRaw.mockResolvedValueOnce([{ ready: false }]).mockResolvedValueOnce([{ ready: true }])
+    await expect(isMembershipPaymentStorageReady()).resolves.toBe(false)
+    await expect(isMembershipPaymentStorageReady()).resolves.toBe(true)
   })
 })

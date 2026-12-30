@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { isMembershipPaymentStorageReady } from '@/lib/membership-payment-storage'
 import { reviewMembershipPayment } from '@/lib/review-membership-payment'
 
 export const dynamic = 'force-dynamic'
@@ -33,6 +34,14 @@ async function reviewPayment(form: FormData) {
 export default async function MembershipPaymentsPage({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
   const session = await auth()
   if (!session?.user?.id || session.user.role !== 'ADMIN') notFound()
+  if (!(await isMembershipPaymentStorageReady())) {
+    return (
+      <div className="space-y-4 p-4 lg:p-8">
+        <h1 className="text-2xl font-bold">মেম্বারশিপ পেমেন্ট যাচাই</h1>
+        <p role="status">পেমেন্ট যাচাই চালু করতে ডেটাবেস মাইগ্রেশন প্রয়োজন।</p>
+      </div>
+    )
+  }
   const { result } = await searchParams
   const payments = await prisma.membershipPayment.findMany({
     where: { verifiedAt: null, rejectedAt: null },

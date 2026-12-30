@@ -3,6 +3,7 @@ import Link from 'next/link'
 
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { isMembershipPaymentStorageReady } from '@/lib/membership-payment-storage'
 import { DELIVERY_MEMBERSHIP, getMembershipBkashNumber } from '@/lib/delivery-membership'
 import { MembershipPaymentForm } from './MembershipPaymentForm'
 
@@ -10,10 +11,12 @@ const { price: monthlyPrice, durationDays } = DELIVERY_MEMBERSHIP
 const digits = new Intl.NumberFormat('bn-BD')
 
 export default async function MembershipPage() {
-  const number = getMembershipBkashNumber()
+  const configuredNumber = getMembershipBkashNumber()
   const session = await auth()
   const userId = session?.user?.id
-  const status = userId ? await prisma.membershipPayment.findFirst({
+  const storageReady = (configuredNumber || userId) ? await isMembershipPaymentStorageReady() : false
+  const number = storageReady ? configuredNumber : null
+  const status = userId && storageReady ? await prisma.membershipPayment.findFirst({
     where: { userId },
     orderBy: { createdAt: 'desc' },
     select: { verifiedAt: true, rejectedAt: true },
