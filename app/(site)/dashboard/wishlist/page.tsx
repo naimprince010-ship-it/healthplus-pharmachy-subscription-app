@@ -5,198 +5,122 @@ import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
-import { Heart, ShoppingCart, ArrowLeft, Trash2 } from 'lucide-react'
+import { ArrowLeft, Heart, Package, ShoppingCart, Trash2 } from 'lucide-react'
 import { useWishlist } from '@/contexts/WishlistContext'
 import { useCart, buildUnitLabelBn } from '@/contexts/CartContext'
-import { MAIN_CONTAINER } from '@/lib/layout'
 import { getStorefrontImageUrl } from '@/lib/image-url'
 
+const money = (price: number) => '৳' + price.toLocaleString('bn-BD', { maximumFractionDigits: 2 })
+const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-purchase px-4 py-2 text-center text-sm font-semibold text-white hover:bg-purchase-hover disabled:bg-[#edf1ef] disabled:text-[#526561]'
+
 export default function WishlistPage() {
-  const { data: session, status } = useSession()
+  const { status } = useSession()
   const router = useRouter()
-  const { items, isLoading, removeFromWishlist, refetch } = useWishlist()
-  const { addItem } = useCart()
+  const { items, isLoading, loadError, removeFromWishlist, refetch } = useWishlist()
+  const { addItem, items: cartItems, openDrawer } = useCart()
 
   useEffect(() => {
     if (status === 'unauthenticated') {
-      router.push('/auth/signin?redirect=/dashboard/wishlist')
+      router.replace('/auth/signin?callbackUrl=%2Fdashboard%2Fwishlist')
     }
   }, [status, router])
 
-  useEffect(() => {
-    if (status === 'authenticated') {
-      refetch()
-    }
-  }, [status, refetch])
-
-    const handleAddToCart = (item: typeof items[0]) => {
-      addItem({
-        id: item.productId,
-        productId: item.productId,
-        name: item.name,
-        price: item.price,
-        image: item.imageUrl || undefined,
-        type: item.type === 'MEDICINE' ? 'MEDICINE' : 'PRODUCT',
-        category: item.category.name,
-        mrp: item.mrp || undefined,
-        slug: item.slug,
-        unitLabelBn: buildUnitLabelBn({}), // Default to piece for wishlist items
-      })
-    }
-
-  if (status === 'loading' || isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <p className="text-gray-600">Loading...</p>
-      </div>
-    )
+  function addSavedProduct(item: typeof items[number]) {
+    addItem({
+      id: item.productId,
+      productId: item.productId,
+      name: item.name,
+      price: item.price,
+      image: item.imageUrl ?? undefined,
+      type: item.type === 'MEDICINE' ? 'MEDICINE' : 'PRODUCT',
+      category: item.category.name,
+      mrp: item.mrp ?? undefined,
+      slug: item.slug,
+      stockQuantity: item.stockQuantity,
+      unitLabelBn: buildUnitLabelBn({}),
+    })
+    openDrawer()
   }
 
-  if (!session) {
-    return null
-  }
-
+  const loading = status !== 'authenticated' || (isLoading && items.length === 0)
   return (
-    <div className="min-h-screen bg-gray-50 pb-24 lg:pb-8">
-      {/* Mobile Header */}
-      <div className="sticky top-0 z-50 flex items-center gap-3 bg-white px-4 py-3 shadow-sm lg:hidden">
-        <button onClick={() => router.back()} className="p-1">
-          <ArrowLeft className="h-6 w-6 text-gray-700" />
-        </button>
-        <h1 className="text-lg font-bold text-gray-900">আমার পছন্দের তালিকা</h1>
-      </div>
+    <section className="min-h-[65vh] bg-[#f7f8f7] pb-24 lg:pb-10">
+      <div className="mx-auto w-full max-w-6xl px-4 py-5 lg:px-8 lg:py-8">
+        <Link href="/dashboard" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-purchase-hover">
+          <ArrowLeft aria-hidden="true" className="size-4" /> আমার অ্যাকাউন্ট
+        </Link>
 
-      <div className={`${MAIN_CONTAINER} py-6 lg:py-12`}>
-        {/* Desktop Header */}
-        <div className="hidden lg:flex lg:items-center lg:justify-between lg:mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">আমার পছন্দের তালিকা</h1>
-            <p className="mt-1 text-gray-600">
-              {items.length > 0 
-                ? `${items.length}টি পণ্য আপনার পছন্দের তালিকায় আছে`
-                : 'আপনার পছন্দের তালিকা খালি'}
-            </p>
+        <header className="mb-5 mt-2 flex items-center gap-3 rounded-2xl border border-[#e9e3d7] bg-[#faf7ef] p-4 lg:p-6">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-purchase-hover">
+            <Heart aria-hidden="true" className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold text-[#173d39] lg:text-3xl">পছন্দের তালিকা</h1>
+            {!loading && items.length > 0 && <p className="mt-1 text-sm text-[#526561]">{items.length.toLocaleString('bn-BD')}টি সংরক্ষিত পণ্য</p>}
           </div>
-          <Link
-            href="/dashboard"
-            className="text-sm font-semibold text-teal-600 hover:text-teal-700"
-          >
-            ← ড্যাশবোর্ডে ফিরুন
-          </Link>
-        </div>
+        </header>
 
-        {items.length === 0 ? (
-          <div className="rounded-xl bg-white p-8 text-center shadow-sm">
-            <Heart className="mx-auto h-16 w-16 text-gray-300" />
-            <h2 className="mt-4 text-xl font-bold text-gray-900">আপনার পছন্দের তালিকা খালি</h2>
-            <p className="mt-2 text-gray-600">
-              পণ্যের পাশে হার্ট আইকনে ক্লিক করে পছন্দের তালিকায় যোগ করুন
-            </p>
-            <Link
-              href="/shop"
-              className="mt-6 inline-flex items-center gap-2 rounded-full bg-teal-600 px-6 py-3 font-semibold text-white hover:bg-teal-700"
-            >
-              <ShoppingCart className="h-5 w-5" />
-              শপিং শুরু করুন
-            </Link>
+        {loading && <p role="status" className="p-4 text-[#526561]">পছন্দের তালিকা লোড হচ্ছে…</p>}
+        {!loading && loadError && (
+          <div role="alert" className="mb-4 rounded-xl border border-[#e9e3d7] bg-[#faf7ef] p-4 text-[#173d39]">
+            <p>পছন্দের তালিকা লোড করা যায়নি।</p>
+            <button type="button" onClick={() => void refetch()} className="min-h-11 font-semibold text-purchase-hover">আবার চেষ্টা করুন</button>
           </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        )}
+        {!loading && !loadError && items.length === 0 && (
+          <div className="mx-auto max-w-xl rounded-2xl border border-[#dae4de] bg-white p-6 text-center lg:p-10">
+            <h2 className="text-lg font-semibold text-[#173d39]">এখনও কোনো পণ্য সংরক্ষণ করেননি</h2>
+            <p className="mt-2 text-sm text-[#526561]">পণ্যের হার্ট আইকনে চাপ দিলে সেটি এখানে থাকবে।</p>
+            <Link href="/products" className={primary + ' mt-5'}>সব পণ্য দেখুন</Link>
+          </div>
+        )}
+        {!loading && items.length > 0 && (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((item) => {
-              const hasDiscount = item.discountPercentage && item.discountPercentage > 0
-              const discountedPrice = hasDiscount 
-                ? item.price * (1 - (item.discountPercentage || 0) / 100)
-                : item.price
-
+              const image = getStorefrontImageUrl(item.imageUrl)
+              const available = item.available !== false
+              const outOfStock = !item.requiresVariant && item.stockQuantity <= 0
+              const inCart = cartItems.find((line) => line.productId === item.productId && !line.variantId)?.quantity ?? 0
+              const atLimit = inCart >= item.stockQuantity
+              const href = '/products/' + item.slug
+              const title = <h2 className="break-words font-semibold leading-snug text-[#173d39]">{item.name}</h2>
               return (
-                <div
-                  key={item.id}
-                  className="group relative flex flex-col rounded-xl bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
-                >
-                  {/* Discount Badge */}
-                  {hasDiscount && (
-                    <div className="absolute left-2 top-2 z-10 rounded bg-red-500 px-2 py-0.5 text-xs font-semibold text-white">
-                      {item.discountPercentage}% ডিস্কাউন্ট
+                <article key={item.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-[#dae4de] bg-white p-3 lg:p-4">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="relative flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#f7f8f7] text-[#526561]">
+                      {image ? <Image src={image} alt="" fill sizes="80px" className="object-contain" /> : <Package aria-hidden="true" className="size-6" />}
                     </div>
-                  )}
-
-                  {/* Remove Button */}
-                  <button
-                    onClick={() => removeFromWishlist(item.productId)}
-                    className="absolute right-2 top-2 z-10 rounded-full bg-white p-1.5 shadow-sm transition-colors hover:bg-red-50"
-                    aria-label="Remove from wishlist"
-                  >
-                    <Trash2 className="h-4 w-4 text-red-500" />
-                  </button>
-
-                  {/* Product Image */}
-                  <Link href={`/products/${item.slug}`} className="block">
-                    <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-gray-100">
-                      {item.imageUrl ? (
-                        <Image
-                          src={getStorefrontImageUrl(item.imageUrl) || '/placeholder-medicine.png'}
-                          alt={item.name}
-                          fill
-                          className="object-cover transition-transform group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-gray-400">
-                          No image
-                        </div>
+                    <div className="min-w-0 flex-1">
+                      {available ? <Link href={href} className="hover:underline">{title}</Link> : title}
+                      <p className="mt-1 text-xs text-[#526561]">{item.category.name}</p>
+                      {available && !item.requiresVariant && (
+                        <p className="mt-1 flex flex-wrap gap-x-2 text-base font-semibold text-purchase-hover">
+                          {money(item.price)}
+                          {item.mrp !== null && item.mrp > item.price && <del className="text-sm font-normal text-[#526561]">{money(item.mrp)}</del>}
+                        </p>
                       )}
+                      {(!available || outOfStock) && <p className="mt-1 text-xs font-medium text-[#526561]">{available ? 'স্টক শেষ' : 'পণ্যটি এখন পাওয়া যাচ্ছে না'}</p>}
                     </div>
-                  </Link>
-
-                  {/* Product Info */}
-                  <div className="mt-3 flex flex-1 flex-col">
-                    <Link href={`/products/${item.slug}`}>
-                      <h3 className="font-semibold text-gray-900 line-clamp-2 hover:text-teal-600">
-                        {item.name}
-                      </h3>
-                    </Link>
-                    <p className="mt-1 text-xs text-gray-500">{item.category.name}</p>
-
-                    {/* Price */}
-                    <div className="mt-2 flex items-center gap-2">
-                      <span className="text-lg font-bold text-gray-900">
-                        ৳{discountedPrice.toFixed(0)}
-                      </span>
-                      {hasDiscount && (
-                        <span className="text-sm text-gray-400 line-through">
-                          ৳{item.price.toFixed(0)}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Stock Status */}
-                    {item.stockQuantity <= 0 ? (
-                      <p className="mt-2 text-sm font-medium text-red-500">স্টক নেই</p>
-                    ) : item.stockQuantity < 10 ? (
-                      <p className="mt-2 text-sm font-medium text-orange-500">
-                        মাত্র {item.stockQuantity}টি বাকি
-                      </p>
-                    ) : null}
-
-                    {/* Add to Cart Button */}
-                    <button
-                      onClick={() => handleAddToCart(item)}
-                      disabled={item.stockQuantity <= 0}
-                      className={`mt-auto flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-sm font-semibold transition-colors ${
-                        item.stockQuantity <= 0
-                          ? 'cursor-not-allowed bg-gray-100 text-gray-400'
-                          : 'bg-purchase text-white hover:bg-purchase-hover'
-                      }`}
-                    >
-                      <ShoppingCart className="h-4 w-4" />
-                      কার্টে যোগ করুন
+                    <button type="button" onClick={() => void removeFromWishlist(item.productId)}
+                      className="grid size-11 shrink-0 place-items-center rounded-lg text-[#526561] hover:bg-red-50 hover:text-red-700"
+                      aria-label={item.name + ' পছন্দের তালিকা থেকে সরান'}>
+                      <Trash2 aria-hidden="true" className="size-4" />
                     </button>
                   </div>
-                </div>
+                  {available && item.requiresVariant ? (
+                    <Link href={href} className={primary + ' mt-auto'}>ভ্যারিয়েন্ট বেছে নিন</Link>
+                  ) : available && !outOfStock ? (
+                    <button type="button" className={primary + ' mt-auto'} onClick={() => atLimit ? openDrawer() : addSavedProduct(item)}>
+                      <ShoppingCart aria-hidden="true" className="size-4" />
+                      {atLimit ? 'কার্ট দেখুন' : 'কার্টে যোগ করুন'}
+                    </button>
+                  ) : null}
+                </article>
               )
             })}
           </div>
         )}
       </div>
-    </div>
+    </section>
   )
 }

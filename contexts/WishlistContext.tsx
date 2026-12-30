@@ -13,6 +13,8 @@ interface WishlistItem {
   mrp: number | null
   imageUrl: string | null
   stockQuantity: number
+  requiresVariant?: boolean
+  available?: boolean
   discountPercentage: number | null
   category: {
     id: string
@@ -27,6 +29,7 @@ interface WishlistContextType {
   items: WishlistItem[]
   productIds: Set<string>
   isLoading: boolean
+  loadError: boolean
   isInWishlist: (productId: string) => boolean
   addToWishlist: (productId: string) => Promise<boolean>
   removeFromWishlist: (productId: string) => Promise<boolean>
@@ -37,10 +40,11 @@ interface WishlistContextType {
 const WishlistContext = createContext<WishlistContextType | undefined>(undefined)
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
-  const { data: session, status } = useSession()
+  const { status } = useSession()
   const [items, setItems] = useState<WishlistItem[]>([])
   const [productIds, setProductIds] = useState<Set<string>>(new Set())
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [pendingOperations, setPendingOperations] = useState<Set<string>>(new Set())
 
   const fetchWishlist = useCallback(async () => {
@@ -51,14 +55,18 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     }
 
     setIsLoading(true)
+    setLoadError(false)
     try {
       const res = await fetch('/api/wishlist')
       if (res.ok) {
         const data = await res.json()
         setItems(data.items || [])
         setProductIds(new Set(data.productIds || []))
+      } else {
+        setLoadError(true)
       }
     } catch (error) {
+      setLoadError(true)
       console.error('Failed to fetch wishlist:', error)
     } finally {
       setIsLoading(false)
@@ -111,7 +119,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
       toast.success('Wishlist এ যোগ করা হয়েছে')
       fetchWishlist()
       return true
-    } catch (error) {
+    } catch {
       setProductIds((prev) => {
         const next = new Set(prev)
         next.delete(productId)
@@ -163,7 +171,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
 
       toast.success('Wishlist থেকে সরানো হয়েছে')
       return true
-    } catch (error) {
+    } catch {
       setProductIds(previousProductIds)
       fetchWishlist()
       toast.error('Wishlist থেকে সরাতে ব্যর্থ')
@@ -191,6 +199,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
         items,
         productIds,
         isLoading,
+        loadError,
         isInWishlist,
         addToWishlist,
         removeFromWishlist,
