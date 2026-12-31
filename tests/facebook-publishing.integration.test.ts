@@ -3,6 +3,8 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { runFacebookMarketingJob } from '@/lib/facebook-marketing'
 import { facebookSlot } from '@/lib/facebook-rotation'
+import { facebookShortCode } from '@/lib/facebook-short-links'
+import { GET } from '@/app/go/[code]/route'
 
 // Opt-in test on an isolated loopback database provisioned with prisma db push.
 const fixture = vi.hoisted(() => ({ db: undefined as PrismaClient | undefined }))
@@ -107,8 +109,15 @@ describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked e
     const [productUrl] = links
     if (!productUrl) throw new Error('Published caption needs a product URL')
     const link = new URL(productUrl)
-    expect(link.origin + link.pathname).toBe(site + '/products/soap')
-    expect(link.searchParams.get('utm_content')).toBe('2026-12-09:am')
+    const code = facebookShortCode(fakePage, '2026-12-09:am', 'soap')
+    expect(link.href).toBe(site + '/go/' + code)
+    const response = await GET(new Request(link), { params: Promise.resolve({ code }) })
+    expect(response.status).toBe(302)
+    const destination = new URL(response.headers.get('location')!, site)
+    expect(destination.pathname).toBe('/products/soap')
+    expect(destination.searchParams.get('utm_content')).toBe('2026-12-09:am')
+    const shortLink = await fixture.db!.setting.findUnique({ where: { key: 'facebook-short-link:' + code } })
+    expect(shortLink?.value).toMatchObject({ clicks: 1 })
     const first = await fixture.db!.setting.findUnique({
       where: { key: 'facebook-publication:' + fakePage + ':slot:2026-12-09:am' },
     })
@@ -117,7 +126,7 @@ describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked e
     simulatedFailure = true
     await expect(run()).rejects.toThrow('lost response')
     expect(sent).toHaveLength(2)
-    expect(sent[1]).toContain('/products/shampoo')
+    expect(sent[1]).toContain('/go/' + facebookShortCode(fakePage, '2026-12-09:pm', 'shampoo'))
     await run()
     expect(sent).toHaveLength(2)
     history.unshift({

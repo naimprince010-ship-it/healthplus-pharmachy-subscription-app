@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
+import { facebookShortCodeIn, readFacebookShortLinks } from './facebook-short-links'
 import { facebookProductSlug, facebookSlot, receiptSchema, type Receipt } from './facebook-rotation'
 
 export type PageCredentials = { pageId: string; token: string }
@@ -114,10 +115,17 @@ export async function syncFacebookHistory(creds: PageCredentials, site: string, 
         throw new Error('Facebook returned an unusable history cursor')
       }
     }
-    const posts = page.data.flatMap((post) => {
+    const candidates = page.data.map((post) => {
       const links = (post.attachments?.data ?? []).map((a) => a.url || '')
-      const slug = facebookProductSlug([post.message, ...links].join(' '), site)
-      return slug ? [{ ...post, slug, time: new Date(post.created_time).toISOString() }] : []
+      const text = [post.message, ...links].join(' ')
+      return { post, text, code: facebookShortCodeIn(text, site) }
+    })
+    const shortLinks = await readFacebookShortLinks(candidates.flatMap(({ code }) => code ? [code] : []))
+    const posts = candidates.flatMap(({ post, text, code }) => {
+      const link = code ? shortLinks.get(code) : undefined
+      const ownLink = link?.page === pageId ? link : undefined
+      const slug = ownLink?.slug ?? facebookProductSlug(text, site)
+      return slug ? [{ ...post, slug, slot: ownLink?.slot, time: new Date(post.created_time).toISOString() }] : []
     })
     const applied = await prisma.$transaction(
       async (tx) => {
@@ -139,6 +147,7 @@ export async function syncFacebookHistory(creds: PageCredentials, site: string, 
               (r) =>
                 r.status === 'sending' &&
                 r.slug === post.slug &&
+                (!post.slot || r.slot === post.slot) &&
                 Date.parse(post.time) >= Date.parse(r.time) - 1000
             )
             const product = products.find((p) => p.slug === post.slug)
