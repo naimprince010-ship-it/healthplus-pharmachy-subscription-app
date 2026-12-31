@@ -5,6 +5,7 @@ import { runFacebookMarketingJob } from '@/lib/facebook-marketing'
 import { facebookSlot } from '@/lib/facebook-rotation'
 import { facebookShortCode } from '@/lib/facebook-short-links'
 import { GET } from '@/app/go/[code]/route'
+import sharp from 'sharp'
 
 // Opt-in test on an isolated loopback database provisioned with prisma db push.
 const fixture = vi.hoisted(() => ({ db: undefined as PrismaClient | undefined }))
@@ -13,7 +14,10 @@ vi.mock('@/lib/prisma', () => ({
     return fixture.db
   },
 }))
-vi.mock('@/lib/facebook-story-image', () => ({ productStoryPhoto: async () => Buffer.from('test story photo') }))
+vi.mock('@/lib/facebook-story-image', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/facebook-story-image')>(),
+  productStoryPhoto: async () => Buffer.from('test story photo'),
+}))
 const dbUrl = process.env.FB_TEST_DATABASE_URL
 describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked external services', () => {
   const fakePage = '108000000000001'
@@ -28,6 +32,7 @@ describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked e
   ]
   const sent: string[] = []
   const stories: string[] = []
+  const feedPhotos: Blob[] = []
   let simulatedFailure = false
   let stockChange = false
   beforeAll(async () => {
@@ -63,6 +68,11 @@ describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked e
     }
     vi.stubGlobal('fetch', async (input: URL | string, init: RequestInit) => {
       const url = new URL(input)
+      if (url.origin === site && url.pathname === '/_next/image') {
+        const image = await sharp({ create: { width: 800, height: 900, channels: 3, background: '#ded2be' } })
+          .png().toBuffer()
+        return new Response(Uint8Array.from(image), { headers: { 'content-type': 'image/png' } })
+      }
       if (url.hostname === 'graph.facebook.com' && url.pathname.endsWith('/published_posts'))
         return Response.json({ data: history })
       if (url.origin === site && init.method === 'HEAD') {
@@ -80,6 +90,8 @@ describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked e
       if (url.hostname === 'graph.facebook.com' && url.pathname.endsWith('/photos') && init.method === 'POST') {
         if ((init.body as FormData).get('published') === 'false') return Response.json({ id: 'staged-' + sent.length })
         const message = String((init.body as FormData).get('message'))
+        const photo = (init.body as FormData).get('source')
+        if (photo instanceof Blob) feedPhotos.push(photo)
         sent.push(message)
         if (simulatedFailure) throw new Error('lost response')
         return Response.json({ id: 'photo2', post_id: fakePage + '_2' })
@@ -102,6 +114,10 @@ describe.skipIf(!dbUrl)('Facebook publishing with PostgreSQL claims and mocked e
     expect(await fixture.db!.setting.count()).toBe(0)
     await Promise.all([run(), run()])
     expect(sent).toHaveLength(1)
+    expect(feedPhotos).toHaveLength(1)
+    expect(feedPhotos[0].type).toBe('image/jpeg')
+    const photoMetadata = await sharp(Buffer.from(await feedPhotos[0].arrayBuffer())).metadata()
+    expect(photoMetadata).toMatchObject({ format: 'jpeg', width: 1080, height: 1350 })
     expect(stories).toEqual(['staged-1'])
     expect(sent[0]).toContain('দাম: ৳৫৫০')
     const links = sent[0].match(/https?:\/\/\S+/g) ?? []
