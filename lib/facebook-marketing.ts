@@ -1,6 +1,7 @@
 import { buyerNeed, comparablePrice, patternForSlot, type CaptionPattern } from './facebook-caption-trial'
 import { publishProductStory } from './facebook-stories'
 import { productStoryPhoto } from './facebook-story-image'
+import { productFeedPhoto } from './facebook-feed-image'
 import { randomUUID } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { saveFacebookShortLink } from './facebook-short-links'
@@ -186,10 +187,11 @@ export function productLink(site: string, slug: string, slot: string, pattern?: 
 }
 
 class FacebookRejected extends Error {}
-async function publish(creds: PageCredentials, message: string, image: string | null, url: string) {
+async function publish(creds: PageCredentials, message: string, image: string | null, url: string, photo: Blob | null) {
   const form = new FormData()
   form.set('message', message)
-  form.set(image ? 'url' : 'link', image || url)
+  if (photo) form.set('source', photo, 'halalzi-product.jpg')
+  else form.set(image ? 'url' : 'link', image || url)
   const res = await fetch(
     'https://graph.facebook.com/' + graphVersion() + '/' + creds.pageId + (image ? '/photos' : '/feed'),
     {
@@ -318,11 +320,21 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
       fetch(destination, { method: 'HEAD', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(9000) }),
     ])
     if (!head.ok) throw new Error('Storefront product link returned HTTP ' + head.status)
+    let photo: Blob | null = null
+    if (!dryRun && product.imageUrl) {
+      try {
+        const jpeg = await productFeedPhoto(site, product.imageUrl, product.slug)
+        photo = new Blob([Uint8Array.from(jpeg)], { type: 'image/jpeg' })
+      } catch {
+        console.warn('[Facebook Feed] Image preparation failed, using catalog URL for slot ' + slot.key)
+      }
+    }
     const fresh = await loadProduct(product.id)
     if (
       !fresh ||
       fresh.name !== product.name ||
       fresh.slug !== product.slug ||
+      fresh.imageUrl !== product.imageUrl ||
       fresh.categoryId !== product.categoryId
     ) {
       throw new Error('Product changed during preparation')
@@ -344,7 +356,7 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
     const dispatch: Receipt = { ...record, status: 'sending', time: new Date().toISOString() }
     if (!(await updateReceipt(key, record, dispatch))) return skip('Reservation changed before dispatch')
     sending = dispatch
-    const posted = await publish(creds!, message, imageUrlUsed, url)
+    const posted = await publish(creds!, message, imageUrlUsed, url, photo)
     const confirmed: Receipt = { ...dispatch, status: 'published', ...posted }
     if (!(await updateReceipt(key, dispatch, confirmed)))
       throw new Error('Check published Facebook history for this slot')

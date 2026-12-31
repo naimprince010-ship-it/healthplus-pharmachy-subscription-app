@@ -32,7 +32,7 @@ export async function renderStoryImage(photo: Buffer, name: string, price: numbe
   return sharp({ create: { width, height, channels: 3, background: white } }).composite(layers).jpeg({ quality: 87 }).toBuffer()
 }
 
-export async function productStoryPhoto(site: string, imageUrl: string, name: string, price: number) {
+export async function fetchFacebookProductPhoto(site: string, imageUrl: string) {
   const source = getStorefrontImageUrl(imageUrl)
   if (!source) throw new Error('Missing catalog image')
   // Use the same public image service and allowed sources as the product page.
@@ -40,5 +40,9 @@ export async function productStoryPhoto(site: string, imageUrl: string, name: st
   url.search = new URLSearchParams({ url: source, w: '1080', q: '75' }).toString()
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(12_000) })
   if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) throw new Error('Catalog image unavailable')
-  return renderStoryImage(Buffer.from(await response.arrayBuffer()), name, price)
+  return Buffer.from(await response.arrayBuffer())
+}
+
+export async function productStoryPhoto(site: string, imageUrl: string, name: string, price: number) {
+  return renderStoryImage(await fetchFacebookProductPhoto(site, imageUrl), name, price)
 }
