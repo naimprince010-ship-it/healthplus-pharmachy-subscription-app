@@ -4,6 +4,40 @@ import { graphVersion, receiptPrefix } from './facebook-history'
 import { receiptSchema } from './facebook-rotation'
 import { facebookOrderPrefix } from './facebook-attribution'
 import { trialSlots } from './facebook-caption-trial'
+import { facebookShortCode, readFacebookShortLinks } from './facebook-short-links'
+
+export async function getShortLinkReport(page: string) {
+  const receipts = await prisma.setting.findMany({
+    where: {
+      key: { startsWith: receiptPrefix(page) + 'slot:' },
+      value: { path: ['status'], equals: 'published' },
+    },
+    orderBy: { key: 'desc' },
+    take: 50,
+    select: { value: true },
+  })
+  const posts = receipts.flatMap(({ value }) => {
+    const receipt = receiptSchema.safeParse(value)
+    if (!receipt.success) return []
+    const { slot, slug } = receipt.data
+    return [{ slot, slug, code: facebookShortCode(page, slot, slug) }]
+  })
+  const links = await readFacebookShortLinks(posts.map(post => post.code))
+  const tracked = posts.filter(post => links.has(post.code))
+  if (!tracked.length) return []
+  const attributions = await prisma.setting.findMany({
+    where: {
+      key: { startsWith: facebookOrderPrefix },
+      OR: tracked.map(post => ({ value: { equals: post.slot } })),
+    },
+    select: { value: true },
+  })
+  const orders = new Map<string, number>()
+  for (const { value } of attributions) {
+    if (typeof value === 'string') orders.set(value, (orders.get(value) ?? 0) + 1)
+  }
+  return tracked.map(post => ({ ...post, clicks: links.get(post.code)!.clicks, orders: orders.get(post.slot) ?? 0 }))
+}
 
 const viewMetric = 'post_total_media_view_unique'
 const clickMetric = 'post_clicks_by_type'

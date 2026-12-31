@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { auth } from '@/lib/auth'
-import { getCaptionReport } from '@/lib/facebook-caption-report'
+import { getCaptionReport, getShortLinkReport } from '@/lib/facebook-caption-report'
 import { captionPatternLabels, captionPatterns } from '@/lib/facebook-caption-trial'
 
 export const dynamic = 'force-dynamic'
@@ -11,7 +11,7 @@ export default async function FacebookCaptionTrialPage() {
   if ((await auth())?.user?.role !== 'ADMIN') redirect('/admin')
   const pageId = process.env.FACEBOOK_PAGE_ID
   if (!pageId) return <p>Facebook পেজ কনফিগার করা হয়নি।</p>
-  const posts = await getCaptionReport(pageId)
+  const [posts, shortLinks] = await Promise.all([getCaptionReport(pageId), getShortLinkReport(pageId)])
   const slots = new Map(posts.map(post => [post.slot, post]))
   const comparable = posts.filter(post => {
     const day = post.slot.slice(0, 10)
@@ -21,6 +21,14 @@ export default async function FacebookCaptionTrialPage() {
   })
   return <section className="space-y-4 rounded-lg border bg-white p-5">
     <h1 className="text-xl font-semibold">Facebook ক্যাপশনের ফলাফল</h1>
+    <h2 className="text-lg font-semibold">Facebook শর্ট লিংকের ফলাফল</h2>
+    <p className="text-sm">সাম্প্রতিক ৫০টি অটো-পোস্টের মধ্যে শর্ট লিংক থাকা পোস্টগুলো দেখানো হচ্ছে। একই ব্যক্তির একাধিক ক্লিক গণনা হতে পারে। অর্ডার গণনায় ট্র্যাকিংয়ে সম্মতি দিয়ে একই ট্যাবে করা অর্ডার ধরা হয়।</p>
+    {shortLinks.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+      <thead><tr><th>তারিখ ও স্লট</th><th>পণ্য</th><th>শর্ট লিংক</th><th>ক্লিক</th><th>অর্ডার</th></tr></thead>
+      <tbody>{shortLinks.map(link => <tr key={link.code} className="border-t">
+        <td>{link.slot}</td><td>{link.slug}</td><td>/go/{link.code}</td><td>{show(link.clicks)}</td><td>{show(link.orders)}</td>
+      </tr>)}</tbody>
+    </table></div> : <p>শর্ট লিংকসহ পোস্ট প্রকাশ হলে ফলাফল এখানে দেখা যাবে।</p>}
     <p>১১–২৪ ডিসেম্বর ২০২৬, বাংলাদেশ সময়। একই দিনে একই ক্যাটাগরির দুই পণ্যের দামের পার্থক্য সকালের দামের সর্বোচ্চ ২০%।</p>
     {!posts.length ? <p>পরীক্ষার প্রথম পোস্ট প্রকাশ হলে ফল এখানে দেখা যাবে।</p> : <>
       <p>ক্লিকের তুলনায় দুই পোস্টের তথ্য পাওয়া গেছে এমন দিন ধরা হয়েছে। তুলনাযোগ্য দিন {show(comparable.length / 2)}টি।</p>

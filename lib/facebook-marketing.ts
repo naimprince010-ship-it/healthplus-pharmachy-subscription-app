@@ -3,6 +3,7 @@ import { publishProductStory } from './facebook-stories'
 import { productStoryPhoto } from './facebook-story-image'
 import { randomUUID } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
+import { saveFacebookShortLink } from './facebook-short-links'
 import { getOpenAIClient, isOpenAIConfigured } from '@/lib/openai'
 import { getEffectivePrices } from '@/lib/pricing'
 import { getStorefrontImageUrl } from '@/lib/image-url'
@@ -311,10 +312,10 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
   let sending: Receipt | undefined
   try {
     const pattern = record.captionTrial?.pattern
-    const url = productLink(site, product.slug, slot.key, pattern)
+    const destination = productLink(site, product.slug, slot.key, pattern)
     const [opening, head] = await Promise.all([
       pattern ? '' : chooseOpening(product.name),
-      fetch(url, { method: 'HEAD', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(9000) }),
+      fetch(destination, { method: 'HEAD', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(9000) }),
     ])
     if (!head.ok) throw new Error('Storefront product link returned HTTP ' + head.status)
     const fresh = await loadProduct(product.id)
@@ -328,6 +329,7 @@ export async function runFacebookMarketingJob(input: { mode: FacebookMarketingMo
     }
     const price = getEffectivePrices(fresh).price
     if (record.captionTrial && price !== record.captionTrial.price) throw new Error('Product price changed during preparation')
+    const url = dryRun ? destination : await saveFacebookShortLink(site, page, slot.key, fresh.slug, destination)
     const message = composeFacebookCaption(fresh, opening, price, url, pattern)
     const imageUrlUsed = resolveFacebookImageUrl(fresh.imageUrl, site)
     const result = {
