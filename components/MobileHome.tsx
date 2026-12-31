@@ -28,9 +28,6 @@ interface HomeSection {
 }
 interface MobileHomeProps {
   homeSections: HomeSection[]
-  heroBanners?: HeroBanner[]
-  offer: HomeOffer | null
-  hotline: string
   freeDeliveryThreshold: number | null
   curated: CuratedHomeData
 }
@@ -171,15 +168,9 @@ function DeliveryBenefits({ threshold }: { threshold?: number | null }) {
   )
 }
 
-export function MobileHome({
-  homeSections,
-  heroBanners = [],
-  offer,
-  freeDeliveryThreshold,
-  curated,
-}: MobileHomeProps) {
+export function MobileHomeHero({ offer, heroBanners }: { offer: HomeOffer | null; heroBanners: HeroBanner[] }) {
   return (
-    <div className="px-1 pt-3 pb-8 text-store-ink sm:px-0">
+    <div className="px-1 pt-3 text-store-ink sm:px-0">
       {heroBanners.length > 0 ? (
         <HeroBannerSlider
           banners={heroBanners}
@@ -189,6 +180,13 @@ export function MobileHome({
       ) : (
         <MobileOfferHero offer={offer} />
       )}
+    </div>
+  )
+}
+
+export function MobileHome({ homeSections, freeDeliveryThreshold, curated }: MobileHomeProps) {
+  return (
+    <div className="px-1 pb-8 text-store-ink sm:px-0">
       <DeliveryBenefits threshold={freeDeliveryThreshold} />
       <MobileCategoryGrid grocery={curated.grocery.length > 0} />
       <div className="space-y-6">

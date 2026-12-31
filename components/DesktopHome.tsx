@@ -14,13 +14,11 @@ interface HomeSection {
   section: { id: string; title: string; slug: string; badgeText: string | null; bgColor: string | null }
   products: import('@/components/ProductCard').ProductCardProps[]
 }
-interface DesktopHomeProps {
-  homeSections: HomeSection[]
+interface DesktopHomeHeroProps {
   heroBanners?: HeroBanner[]
   offer: HomeOffer | null
   hotline: string
   whatsappNumber: string
-  curated: CuratedHomeData
 }
 function OfferHero({ offer }: { offer: HomeOffer | null }) {
   const [copied, setCopied] = useState(false)
@@ -65,7 +63,7 @@ function OfferHero({ offer }: { offer: HomeOffer | null }) {
   )
 }
 
-export function DesktopHome({ homeSections, heroBanners = [], offer, hotline, whatsappNumber, curated }: DesktopHomeProps) {
+export function DesktopHomeHero({ heroBanners = [], offer, hotline, whatsappNumber }: DesktopHomeHeroProps) {
   const cleanWhatsApp = whatsappNumber.replace(/\D/g, '')
   const hasOrderContact = Boolean(hotline || cleanWhatsApp)
   const fallbackHero = <OfferHero offer={offer} />
@@ -93,13 +91,18 @@ export function DesktopHome({ homeSections, heroBanners = [], offer, hotline, wh
     </aside>
   ) : null
   return (
+    <section className="bg-white px-4 py-6">
+      <div className={hasOrderContact ? 'xl:grid xl:grid-cols-[minmax(0,3.3fr)_minmax(235px,1fr)] xl:gap-5' : ''}>
+        {heroBanners.length > 0 ? <HeroBannerSlider banners={heroBanners} interval={4500} fallback={fallbackHero} /> : fallbackHero}
+        {orderCard}
+      </div>
+    </section>
+  )
+}
+
+export function DesktopHome({ homeSections, curated }: { homeSections: HomeSection[]; curated: CuratedHomeData }) {
+  return (
     <>
-      <section className="bg-white px-4 py-6">
-        <div className={hasOrderContact ? 'xl:grid xl:grid-cols-[minmax(0,3.3fr)_minmax(235px,1fr)] xl:gap-5' : ''}>
-          {heroBanners.length > 0 ? <HeroBannerSlider banners={heroBanners} interval={4500} fallback={fallbackHero} /> : fallbackHero}
-          {orderCard}
-        </div>
-      </section>
       <FlashSaleHomeSection products={curated.flashSale} endsAt={curated.flashSaleEndsAt} serverNow={curated.serverNow} />
       <SkinTypeHomeSection skinTypes={curated.skinTypes} />
       <BestSellerHomeSection groups={curated.bestSellers} title={curated.bestSellerTitle} />

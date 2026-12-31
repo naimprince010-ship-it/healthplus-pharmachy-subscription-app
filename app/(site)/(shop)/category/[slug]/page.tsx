@@ -536,10 +536,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
                     <picture>
                       <source media="(max-width: 767px)" srcSet={`${editorialBase}-portrait.webp`} />
                       <source srcSet={`${editorialBase}-640.webp 640w, ${editorialBase}-1280.webp 1280w`} sizes="(min-width: 1024px) min(58vw, 496px), 40vw" />
-                      <Image src={categoryImageUrl} alt="" fill unoptimized className="object-cover object-[center_36%] lg:object-[center_18%]" />
+                      <Image src={categoryImageUrl} alt="" fill unoptimized loading="eager" fetchPriority="high" className="object-cover object-[center_36%] lg:object-[center_18%]" />
                     </picture>
                   ) : (
-                    <Image src={categoryImageUrl} alt="" fill unoptimized sizes="40vw" className="object-cover object-[center_45%]" />
+                    <Image src={categoryImageUrl} alt="" fill unoptimized loading="eager" fetchPriority="high" sizes="40vw" className="object-cover object-[center_45%]" />
                   )}
                 </div>
               )}

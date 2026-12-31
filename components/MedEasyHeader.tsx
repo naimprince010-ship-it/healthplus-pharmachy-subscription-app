@@ -124,6 +124,7 @@ export function MedEasyHeader({
   const query = searchQuery.trim();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const mobileSearchTrigger = useRef<HTMLButtonElement>(null);
+  const mobileSearchDialog = useRef<HTMLDivElement>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -134,6 +135,30 @@ export function MedEasyHeader({
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    const dialog = mobileSearchDialog.current;
+    if (!mobileSearchOpen || !dialog) return;
+    const viewport = window.visualViewport;
+    const desktop = window.matchMedia("(min-width: 48rem)");
+    const syncViewport = () => {
+      if (!viewport) return;
+      dialog.style.setProperty("--search-viewport-height", viewport.height + "px");
+      dialog.style.setProperty("--search-viewport-top", viewport.offsetTop + "px");
+    };
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMobileSearchOpen(false);
+    };
+    syncViewport();
+    viewport?.addEventListener("resize", syncViewport);
+    viewport?.addEventListener("scroll", syncViewport);
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => {
+      viewport?.removeEventListener("resize", syncViewport);
+      viewport?.removeEventListener("scroll", syncViewport);
+      desktop.removeEventListener("change", closeOnDesktop);
+    };
+  }, [mobileSearchOpen]);
 
   useEffect(() => {
     setSuggestions([]);
@@ -538,11 +563,25 @@ export function MedEasyHeader({
       {/* Mobile Search Modal */}
       {mobileSearchOpen && (
         <div
-          className="mobile-search-dialog fixed inset-0 z-[60] flex flex-col bg-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-store-ink md:hidden"
+          ref={mobileSearchDialog}
+          className="mobile-search-dialog fixed inset-x-0 top-[var(--search-viewport-top,0px)] z-[60] flex h-[var(--search-viewport-height,100dvh)] flex-col bg-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-store-ink md:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Search products"
-          onKeyDown={(event) => { if (event.key === "Escape") closeMobileSearch() }}
+          aria-label="পণ্য খুঁজুন"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              closeMobileSearch();
+              return;
+            }
+            if (event.key !== "Tab") return;
+            const controls = event.currentTarget.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), a[href]");
+            const first = controls[0];
+            const last = controls[controls.length - 1];
+            if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+              event.preventDefault();
+              (event.shiftKey ? last : first)?.focus();
+            }
+          }}
         >
           <div className="flex h-16 shrink-0 items-center gap-2 border-b border-store-line pl-2 pr-3">
             <button
@@ -562,7 +601,7 @@ export function MedEasyHeader({
                 onKeyDown={handleKeyDown}
                 aria-label="পণ্য বা ব্র্যান্ড খুঁজুন"
                 placeholder="পণ্য বা ব্র্যান্ড খুঁজুন"
-                className="min-h-11 w-full rounded-xl border border-store-line bg-store-canvas px-3 text-base text-store-ink placeholder:text-purchase-muted focus:border-purchase"
+                className="min-h-11 w-full rounded-xl border border-purchase-muted bg-store-canvas px-3 text-base text-store-ink placeholder:text-purchase-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purchase"
                 autoFocus
               />
             </form>
@@ -577,7 +616,7 @@ export function MedEasyHeader({
           </div>
 
           {/* Mobile Search Suggestions */}
-          <div className="flex-1 overflow-y-auto overscroll-contain">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {isLoadingSuggestions ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-purchase-muted" />

@@ -1,11 +1,17 @@
 import { MAIN_CONTAINER } from '@/lib/layout'
 
-/** Shown instantly while `/` home catalog data resolves (paired with Suspense around HomePageDeferred). */
+export function HomeHeroSkeleton() {
+  return (
+    <div aria-hidden className="px-1 pt-3 sm:px-0 lg:px-4 lg:py-6">
+      <div className="min-h-[158px] rounded-[20px] bg-store-canvas [@media(max-height:600px)]:min-h-[140px] sm:min-h-[210px] lg:min-h-[380px]" />
+    </div>
+  )
+}
+
+/** Placeholder for the catalog below the independently streamed hero. */
 export function HomePageSkeleton() {
   return (
     <div className="min-h-[60vh]" aria-busy aria-label="হোম লোড হচ্ছে">
-      {/* Hero-ish block */}
-      <div className="relative min-h-[200px] animate-pulse bg-gradient-to-br from-teal-800 to-teal-700 sm:min-h-[240px]" />
       <div className={`${MAIN_CONTAINER} animate-pulse py-4 lg:py-6`}>
         <div className="mb-4 flex justify-between gap-4">
           <div className="h-7 w-40 rounded-lg bg-gray-200" />
