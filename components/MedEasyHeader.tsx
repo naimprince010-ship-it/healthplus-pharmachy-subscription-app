@@ -1,5 +1,6 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
@@ -447,8 +448,9 @@ export function MedEasyHeader({
               type="button"
               aria-haspopup="dialog"
               aria-label="পণ্য বা ব্র্যান্ড খুঁজুন"
+              aria-expanded={mobileSearchOpen}
               ref={mobileSearchTrigger}
-              onClick={() => setMobileSearchOpen(true)}
+              onClick={() => flushSync(() => setMobileSearchOpen(true))}
               className="flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-xl bg-white px-3.5 text-left text-[15px] text-purchase-muted md:hidden"
             >
               <Search aria-hidden className="size-[19px] shrink-0 text-purchase" />
@@ -564,7 +566,7 @@ export function MedEasyHeader({
       {mobileSearchOpen && (
         <div
           ref={mobileSearchDialog}
-          className="mobile-search-dialog fixed inset-x-0 top-[var(--search-viewport-top,0px)] z-[60] flex h-[var(--search-viewport-height,100dvh)] flex-col bg-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-store-ink md:hidden"
+          className="mobile-search-dialog motion-safe:animate-[search-expand_140ms_ease-out] fixed inset-x-0 top-[var(--search-viewport-top,0px)] z-[60] flex h-[var(--search-viewport-height,100dvh)] flex-col bg-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-store-ink md:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="পণ্য খুঁজুন"

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Search, Loader2 } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { ProductCard } from '@/components/ProductCard'
 import { MAIN_CONTAINER } from '@/lib/layout'
 
@@ -34,12 +34,33 @@ interface SearchProduct {
   packSize?: string | null
 }
 
+const resultsGrid = "grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 xl:gap-6 [&>*]:min-w-0"
+
+function SearchResultsSkeleton() {
+  return (
+    <div role="status">
+      <span className="sr-only">পণ্য খোঁজা হচ্ছে</span>
+      <div aria-hidden="true" className={resultsGrid}>
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className="min-h-[18rem] rounded-2xl border border-store-line p-3 motion-safe:animate-pulse sm:min-h-[19rem]">
+            <div className="aspect-square rounded-xl bg-store-canvas" />
+            <div className="mt-3 h-4 w-4/5 rounded bg-store-canvas" />
+            <div className="mt-2 h-4 w-2/5 rounded bg-store-canvas" />
+            <div className="mt-3 h-10 rounded-lg bg-store-canvas" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function SearchContent() {
   const searchParams = useSearchParams()
   const query = searchParams.get('q') || ''
 
   const [products, setProducts] = useState<SearchProduct[]>([])
-  const [loading, setLoading] = useState(false)
+  const [settledQuery, setSettledQuery] = useState<string | null>(null)
+  const loading = Boolean(query.trim()) && settledQuery !== query
   const [error, setError] = useState('')
   const [searched, setSearched] = useState(false)
   const [isFuzzy, setIsFuzzy] = useState(false)
@@ -49,7 +70,7 @@ function SearchContent() {
     const request = new AbortController()
     const fetchResults = async () => {
       if (!query.trim()) {
-        setLoading(false)
+        setSettledQuery(null)
         setProducts([])
         setSearched(false)
         setIsFuzzy(false)
@@ -57,7 +78,7 @@ function SearchContent() {
         return
       }
 
-      setLoading(true)
+      setSettledQuery(null)
       setError('')
       setSearched(true)
       setIsFuzzy(false)
@@ -77,7 +98,7 @@ function SearchContent() {
       } catch {
         if (!request.signal.aborted) setError('Search failed. Please try again.')
       } finally {
-        if (!request.signal.aborted) setLoading(false)
+        if (!request.signal.aborted) setSettledQuery(query)
       }
     }
 
@@ -99,7 +120,7 @@ function SearchContent() {
                 আপনি কি বুঝাতে চেয়েছেন: <a href={`/search?q=${encodeURIComponent(correctedQuery)}`} className="font-bold underline hover:text-teal-700 italic">{correctedQuery}</a>?
               </div>
             )}
-            {!loading && searched && (
+            {!loading && !error && searched && (
               <p className="mt-2 text-sm text-slate-600">
                 {products.length} টি পণ্য পাওয়া গেছে
               </p>
@@ -119,23 +140,18 @@ function SearchContent() {
       </div>
 
       {/* Error State */}
-      {error && (
+      {!loading && error && (
         <div className="rounded-lg bg-red-50 p-4 text-sm text-red-600">
           {error}
         </div>
       )}
 
       {/* Loading State */}
-      {loading && (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-teal-600" />
-          <span className="ml-2 text-gray-600">Searching...</span>
-        </div>
-      )}
+      {loading && <SearchResultsSkeleton />}
 
       {/* Results Grid */}
-      {!loading && products.length > 0 && (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 xl:gap-6 [&>*]:min-w-0">
+      {!loading && !error && products.length > 0 && (
+        <div className={resultsGrid}>
           {products.map((product, idx) => (
             <div key={product.id} className="flex h-full min-h-[18rem] sm:min-h-[19rem]">
               <ProductCard
@@ -151,7 +167,7 @@ function SearchContent() {
       )}
 
       {/* No Results State */}
-      {!loading && searched && query && products.length === 0 && (
+      {!loading && !error && searched && query && products.length === 0 && (
         <div className="text-center py-12">
           <Search className="mx-auto h-12 w-12 text-gray-400" />
           <h2 className="mt-4 text-xl font-semibold text-gray-900">
@@ -172,10 +188,7 @@ function SearchContent() {
 function SearchFallback() {
   return (
     <div className={`${MAIN_CONTAINER} py-6`}>
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-teal-600" />
-        <span className="ml-2 text-gray-600">Loading...</span>
-      </div>
+      <SearchResultsSkeleton />
     </div>
   )
 }

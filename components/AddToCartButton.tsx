@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ShoppingCart, Plus, Minus, Check } from "lucide-react";
 import {
   useCart,
@@ -60,6 +60,11 @@ export function AddToCartButton({
 }: AddToCartButtonProps) {
   const { addItem, updateQuantity, items } = useCart();
   const [justAdded, setJustAdded] = useState(false);
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+  }, []);
 
   const itemId = medicineId || productId;
   const cartItem = itemId ? items.find((item) => {
@@ -74,7 +79,7 @@ export function AddToCartButton({
   const handleAdd = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (requiresPrescription || stockQuantity === 0 || !itemId) return;
+    if (requiresPrescription || stockQuantity === 0 || !itemId || feedbackTimer.current) return;
 
     const unitLabelBn = buildUnitLabelBn({
       sellingUnitType,
@@ -121,7 +126,10 @@ export function AddToCartButton({
     });
 
     setJustAdded(true);
-    setTimeout(() => setJustAdded(false), 1500);
+    feedbackTimer.current = setTimeout(() => {
+      feedbackTimer.current = null;
+      setJustAdded(false);
+    }, 850);
   };
 
   const handleIncrease = (e: React.MouseEvent) => {
@@ -171,7 +179,11 @@ export function AddToCartButton({
         </button>
 
         <span className="flex-1 text-center text-sm font-bold text-teal-900 tabular-nums">
-          {cartQty}
+          <span className="sr-only" role="status">{justAdded ? "কার্টে যোগ হয়েছে" : ""}</span>
+          <span className="inline-flex items-center gap-1">
+            {justAdded && <Check aria-hidden="true" className="size-3" />}
+            {cartQty}
+          </span>
         </span>
 
         <button
